@@ -9,7 +9,7 @@ replace github.com/go-fuego/fuego/extra/fuegoecho => ../../extra/fuegoecho
 require (
 	github.com/go-fuego/fuego v1.0.1
 	github.com/go-fuego/fuego/extra/fuegoecho v0.5.0
-	github.com/labstack/echo/v4 v4.16.4
+	github.com/labstack/echo/v4 v4.16.6
 	github.com/stretchr/testify v1.12.1
 )
 
@@ -20,7 +20,7 @@ require (
 	github.com/go-playground/locales v0.14.2 // indirect
 	github.com/go-playground/universal-translator v0.18.2 // indirect
 	github.com/go-playground/validator/v10 v10.30.6 // indirect
-	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
+	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/gorilla/schema v1.4.1 // indirect
 	github.com/labstack/gommon v0.5.0 // indirect
