@@ -10,7 +10,7 @@ require (
 	github.com/go-fuego/fuego/extra/markdown v0.21.0
 	github.com/go-fuego/fuego/middleware/basicauth v0.21.0
 	github.com/go-fuego/fuego/middleware/cache v0.21.0
-	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/google/uuid v1.6.0
 	github.com/joho/godotenv v1.5.1
@@ -18,7 +18,7 @@ require (
 	github.com/rs/cors v1.11.1
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/text v0.44.0
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
