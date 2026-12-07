@@ -24,6 +24,7 @@ MODULES=(
     "extra/fuegoecho"
     "extra/fuegogin"
     "extra/fuegomux"
+    "extra/fuegochi"
     "extra/markdown"
     "extra/sql"
     "extra/sqlite3"
