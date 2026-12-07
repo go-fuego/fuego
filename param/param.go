@@ -28,6 +28,11 @@ var Description = fuego.ParamDescription
 // Type is checked at start-time.
 var Default = fuego.ParamDefault
 
+// Enum documents the allowed values in the OpenAPI schema.
+// For an array query parameter, the values apply to each item.
+// It does not validate incoming requests.
+var Enum = fuego.ParamEnum
+
 // Example adds an example to the parameter. As per the OpenAPI 3.0 standard, the example must be given a name.
 var Example = fuego.ParamExample
 

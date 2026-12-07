@@ -24,6 +24,7 @@ type OpenAPIParam struct {
 	Default  any
 	Example  string
 	Examples map[string]any
+	Enum     []any
 	Type     ParamType
 
 	// integer, string, bool

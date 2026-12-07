@@ -1,6 +1,9 @@
 package fuego_test
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"testing"
 
@@ -8,6 +11,7 @@ import (
 
 	"github.com/go-fuego/fuego"
 	"github.com/go-fuego/fuego/option"
+	"github.com/go-fuego/fuego/param"
 )
 
 func TestParams(t *testing.T) {
@@ -45,4 +49,35 @@ func TestParams(t *testing.T) {
 
 		require.Equal(t, "Accept", route.Params["Accept"].Name)
 	})
+}
+
+func TestParamEnum(t *testing.T) {
+	s := fuego.NewServer()
+	values := []any{"name", "age"}
+	enum := param.Enum(values...)
+	values[0] = "changed"
+	fuego.Get(s, "/test", func(c fuego.ContextNoBody) (string, error) {
+		return c.QueryParam("sort"), nil
+	},
+		option.Query("sort", "Sort field", enum, param.Default("name")),
+		option.QueryInt("size", "Page size", param.Enum(10, 50)),
+		option.QueryArray("priority", "Filter by priorities", reflect.Int, param.Enum(1, 2)),
+		option.Query("filter", "Free text filter"),
+	)
+
+	parameters := s.OpenAPI.Description().Paths.Find("/test").Get.Parameters
+	sort := parameters.GetByInAndName("query", "sort").Schema.Value
+	require.Equal(t, []any{"name", "age"}, sort.Enum)
+	require.Equal(t, "name", sort.Default)
+	require.Equal(t, []any{10, 50}, parameters.GetByInAndName("query", "size").Schema.Value.Enum)
+	priority := parameters.GetByInAndName("query", "priority").Schema.Value
+	require.Empty(t, priority.Enum)
+	require.Equal(t, []any{1, 2}, priority.Items.Value.Enum)
+	require.Empty(t, parameters.GetByInAndName("query", "filter").Schema.Value.Enum)
+
+	// The new option describes the API without changing request validation.
+	w := httptest.NewRecorder()
+	s.Mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/test?sort=created", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, "created", w.Body.String())
 }
