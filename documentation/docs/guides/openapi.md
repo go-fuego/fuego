@@ -63,6 +63,15 @@ func helloWorld(c fuego.ContextNoBody) (string, error) {
 }
 ```
 
+Use `param.Enum` to list a parameter's allowed values in the generated spec:
+
+```go
+option.Query("sort", "Sort field", param.Enum("name", "created"), param.Default("name"))
+```
+
+For `option.QueryArray`, the enum describes each item. This option documents
+the values; it does not reject incoming requests.
+
 ## Group Options, Options Groups & Custom Options
 
 You can also customize the OpenAPI specification for a group of routes.

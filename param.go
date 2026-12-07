@@ -1,5 +1,7 @@
 package fuego
 
+import "slices"
+
 // A ParamOption configures OpenAPI properties of [OpenAPIParam]
 // i.e path/query parameters, cookies, and headers
 type ParamOption = func(param *OpenAPIParam)
@@ -43,6 +45,16 @@ func ParamDescription(description string) ParamOption {
 func ParamDefault(value any) ParamOption {
 	return func(param *OpenAPIParam) {
 		param.Default = value
+	}
+}
+
+// ParamEnum documents the allowed values in the OpenAPI schema.
+// For an array query parameter, the values apply to each item.
+// It does not validate incoming requests.
+func ParamEnum(values ...any) ParamOption {
+	values = slices.Clone(values)
+	return func(param *OpenAPIParam) {
+		param.Enum = slices.Clone(values)
 	}
 }
 

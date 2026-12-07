@@ -104,6 +104,7 @@ func OptionQueryArray(name, description string, elemKind reflect.Kind, options .
 
 		// Set the items type based on the element kind
 		itemsSchema := openapi3.NewSchema()
+		itemsSchema.Enum = param.Enum
 		switch elemKind {
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
@@ -275,6 +276,7 @@ func buildParam(name string, options ...ParamOption) (OpenAPIParam, *openapi3.Pa
 		openapiParam.Schema.Value.Type = &openapi3.Types{param.GoType}
 	}
 	openapiParam.Schema.Value.Default = panicsIfNotCorrectType(openapiParam, param.Default)
+	openapiParam.Schema.Value.Enum = param.Enum
 
 	if param.Required {
 		openapiParam.Required = param.Required
