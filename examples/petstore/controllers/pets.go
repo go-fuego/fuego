@@ -38,7 +38,7 @@ func (rs PetsResources) Routes(s *fuego.Server) {
 	fuego.Get(petsGroup, "/", rs.filterPets,
 		optionPagination,
 		option.Query("name", "Filter by name", param.Example("cat name", "felix"), param.Nullable()),
-		option.QueryInt("younger_than", "Only get pets younger than given age in years", param.Default(3)),
+		option.QueryInt("younger_than", "Only get pets younger than given age in years", param.Default(3), param.Enum(1, 3, 5, 10)),
 		option.Description("Filter pets"),
 	)
 

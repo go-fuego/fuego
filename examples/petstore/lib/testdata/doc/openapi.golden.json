@@ -417,6 +417,12 @@
 						"name": "younger_than",
 						"schema": {
 							"default": 3,
+							"enum": [
+								1,
+								3,
+								5,
+								10
+							],
 							"type": "integer"
 						}
 					},

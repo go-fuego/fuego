@@ -3,6 +3,7 @@ package fuego
 import (
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"reflect"
 	"slices"
@@ -104,7 +105,6 @@ func OptionQueryArray(name, description string, elemKind reflect.Kind, options .
 
 		// Set the items type based on the element kind
 		itemsSchema := openapi3.NewSchema()
-		itemsSchema.Enum = param.Enum
 		switch elemKind {
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
@@ -117,6 +117,7 @@ func OptionQueryArray(name, description string, elemKind reflect.Kind, options .
 			itemsSchema.Type = &openapi3.Types{openapi3.TypeString}
 		}
 
+		setParameterEnum(name, itemsSchema, param.Enum)
 		arraySchema.Items = &openapi3.SchemaRef{Value: itemsSchema}
 		// Restore the preserved default value
 		arraySchema.Default = preservedDefault
@@ -211,6 +212,33 @@ func panicsIfNotCorrectType(openapiParam *openapi3.Parameter, exampleValue any) 
 	return exampleValue
 }
 
+// Check the enum against the final schema, which for an array query is the
+// item schema rather than the provisional schema used for defaults.
+func setParameterEnum(name string, schema *openapi3.Schema, values []any) {
+	for _, value := range values {
+		typ := schema.Type
+		var valid bool
+		switch reflect.ValueOf(value).Kind() {
+		case reflect.Invalid:
+			valid = schema.Nullable || typ.Includes("null")
+		case reflect.String:
+			valid = typ.Includes(openapi3.TypeString)
+		case reflect.Bool:
+			valid = typ.Includes(openapi3.TypeBoolean)
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+			valid = typ.Includes(openapi3.TypeInteger) || typ.Includes(openapi3.TypeNumber)
+		case reflect.Float32, reflect.Float64:
+			f := reflect.ValueOf(value).Float()
+			valid = typ.Includes(openapi3.TypeNumber) && !math.IsNaN(f) && !math.IsInf(f, 0)
+		}
+		if !valid {
+			panic(fmt.Sprintf("parameter %q enum value must match schema type %v, got %T", name, typ.Slice(), value))
+		}
+	}
+	schema.Enum = values
+}
+
 // OptionResponseHeader declares a response header for the route.
 // This will be added to the OpenAPI spec, under the given default status code response.
 // Example:
@@ -221,6 +249,7 @@ func panicsIfNotCorrectType(openapiParam *openapi3.Parameter, exampleValue any) 
 // The list of options is in the param package.
 func OptionResponseHeader(name, description string, options ...ParamOption) RouteOption {
 	apiParam, openapiParam := buildParam(name, options...)
+	setParameterEnum(name, openapiParam.Schema.Value, apiParam.Enum)
 
 	openapiParam.Name = ""
 	openapiParam.In = ""
@@ -276,7 +305,6 @@ func buildParam(name string, options ...ParamOption) (OpenAPIParam, *openapi3.Pa
 		openapiParam.Schema.Value.Type = &openapi3.Types{param.GoType}
 	}
 	openapiParam.Schema.Value.Default = panicsIfNotCorrectType(openapiParam, param.Default)
-	openapiParam.Schema.Value.Enum = param.Enum
 
 	if param.Required {
 		openapiParam.Required = param.Required
@@ -303,6 +331,7 @@ func buildParam(name string, options ...ParamOption) (OpenAPIParam, *openapi3.Pa
 // OptionParam registers a parameter for the route. Prefer using the [OptionQuery], [OptionQueryInt], [OptionHeader], [OptionCookie] shortcuts.
 func OptionParam(name string, options ...ParamOption) RouteOption {
 	param, openapiParam := buildParam(name, options...)
+	setParameterEnum(name, openapiParam.Schema.Value, param.Enum)
 
 	return func(r *BaseRoute) {
 		r.Operation.AddParameter(openapiParam)

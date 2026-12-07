@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-fuego/fuego"
@@ -67,17 +68,36 @@ func TestParamEnum(t *testing.T) {
 
 	parameters := s.OpenAPI.Description().Paths.Find("/test").Get.Parameters
 	sort := parameters.GetByInAndName("query", "sort").Schema.Value
-	require.Equal(t, []any{"name", "age"}, sort.Enum)
-	require.Equal(t, "name", sort.Default)
-	require.Equal(t, []any{10, 50}, parameters.GetByInAndName("query", "size").Schema.Value.Enum)
+	assert.Equal(t, []any{"name", "age"}, sort.Enum)
+	assert.Equal(t, "name", sort.Default)
+	assert.Equal(t, []any{10, 50}, parameters.GetByInAndName("query", "size").Schema.Value.Enum)
 	priority := parameters.GetByInAndName("query", "priority").Schema.Value
-	require.Empty(t, priority.Enum)
-	require.Equal(t, []any{1, 2}, priority.Items.Value.Enum)
-	require.Empty(t, parameters.GetByInAndName("query", "filter").Schema.Value.Enum)
+	assert.Empty(t, priority.Enum)
+	assert.Equal(t, []any{1, 2}, priority.Items.Value.Enum)
+	assert.Empty(t, parameters.GetByInAndName("query", "filter").Schema.Value.Enum)
 
 	// The new option describes the API without changing request validation.
 	w := httptest.NewRecorder()
 	s.Mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/test?sort=created", nil))
-	require.Equal(t, http.StatusOK, w.Code)
-	require.Equal(t, "created", w.Body.String())
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, "created", w.Body.String())
+}
+
+func TestParamEnumRejectsMismatchedTypes(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opt  fuego.RouteOption
+	}{
+		{"integer", func(r *fuego.BaseRoute) { option.QueryInt("value", "", param.Enum("10"))(r) }},
+		{"slice for scalar", func(r *fuego.BaseRoute) { option.Query("value", "", param.Enum([]string{"a"}))(r) }},
+		{"array item", option.QueryArray("value", "", reflect.Int, param.Enum(1, "2"))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Panics(t, func() {
+				fuego.Get(fuego.NewServer(), "/test", func(fuego.ContextNoBody) (string, error) {
+					return "", nil
+				}, tc.opt)
+			})
+		})
+	}
 }
