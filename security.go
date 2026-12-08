@@ -85,9 +85,9 @@ func (security Security) GenerateTokenToCookies(claims jwt.Claims, w http.Respon
 		Value:    token,
 		Expires:  security.Now().Add(security.ExpiresInterval),
 		HttpOnly: true,
-		// SameSite: http.SameSiteStrictMode,
-		// Secure:   true,
-		MaxAge: int(security.ExpiresInterval.Seconds()),
+		Secure:   true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   int(security.ExpiresInterval.Seconds()),
 	})
 
 	return token, nil
@@ -507,7 +507,11 @@ func (security Security) RefreshHandler(w http.ResponseWriter, r *http.Request) 
 // Dependency to [Security] is for symmetry with [RefreshHandler].
 func (security Security) CookieLogoutHandler(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
-		Name:    JWTCookieName,
-		Expires: security.Now().Add(-security.ExpiresInterval),
+		Name:     JWTCookieName,
+		Expires:  security.Now().Add(-security.ExpiresInterval),
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteLaxMode,
 	})
 }
