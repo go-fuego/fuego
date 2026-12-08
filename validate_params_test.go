@@ -52,3 +52,65 @@ func TestParamsValidation(t *testing.T) {
 		require.Contains(t, w.Body.String(), "bar is a required cookie")
 	})
 }
+
+func TestParamsEnumValidation(t *testing.T) {
+	t.Run("Should reject query param not in enum", func(t *testing.T) {
+		s := fuego.NewServer()
+		fuego.Get(s, "/test", dummyController,
+			option.Query("sort", "Sort field", param.Enum("name", "age")),
+		)
+		r := httptest.NewRequest("GET", "/test?sort=invalid", nil)
+		w := httptest.NewRecorder()
+		s.Mux.ServeHTTP(w, r)
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		require.Contains(t, w.Body.String(), "invalid value")
+	})
+
+	t.Run("Should accept query param in enum", func(t *testing.T) {
+		s := fuego.NewServer()
+		fuego.Get(s, "/test", dummyController,
+			option.Query("sort", "Sort field", param.Enum("name", "age")),
+		)
+		r := httptest.NewRequest("GET", "/test?sort=name", nil)
+		w := httptest.NewRecorder()
+		s.Mux.ServeHTTP(w, r)
+		require.Equal(t, http.StatusOK, w.Code)
+	})
+
+	t.Run("Should skip enum check when param not provided", func(t *testing.T) {
+		s := fuego.NewServer()
+		fuego.Get(s, "/test", dummyController,
+			option.Query("sort", "Sort field", param.Enum("name", "age")),
+		)
+		r := httptest.NewRequest("GET", "/test", nil)
+		w := httptest.NewRecorder()
+		s.Mux.ServeHTTP(w, r)
+		require.Equal(t, http.StatusOK, w.Code)
+	})
+
+	t.Run("Should reject header not in enum", func(t *testing.T) {
+		s := fuego.NewServer()
+		fuego.Get(s, "/test", dummyController,
+			option.Header("X-Mode", "Mode", param.Enum("fast", "slow")),
+		)
+		r := httptest.NewRequest("GET", "/test", nil)
+		r.Header.Set("X-Mode", "turbo")
+		w := httptest.NewRecorder()
+		s.Mux.ServeHTTP(w, r)
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		require.Contains(t, w.Body.String(), "invalid value")
+	})
+
+	t.Run("Should reject cookie not in enum", func(t *testing.T) {
+		s := fuego.NewServer()
+		fuego.Get(s, "/test", dummyController,
+			option.Cookie("theme", "Theme", param.Enum("light", "dark")),
+		)
+		r := httptest.NewRequest("GET", "/test", nil)
+		r.AddCookie(&http.Cookie{Name: "theme", Value: "neon"})
+		w := httptest.NewRecorder()
+		s.Mux.ServeHTTP(w, r)
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		require.Contains(t, w.Body.String(), "invalid value")
+	})
+}
