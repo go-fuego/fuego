@@ -76,11 +76,19 @@ func TestParamEnum(t *testing.T) {
 	assert.Equal(t, []any{1, 2}, priority.Items.Value.Enum)
 	assert.Empty(t, parameters.GetByInAndName("query", "filter").Schema.Value.Enum)
 
-	// The new option describes the API without changing request validation.
-	w := httptest.NewRecorder()
-	s.Mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/test?sort=created", nil))
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "created", w.Body.String())
+	t.Run("rejects value not in enum", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		s.Mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/test?sort=created", nil))
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Contains(t, w.Body.String(), "invalid value")
+	})
+
+	t.Run("accepts valid enum value", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		s.Mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/test?sort=name", nil))
+		assert.Equal(t, http.StatusOK, w.Code)
+		assert.Equal(t, "name", w.Body.String())
+	})
 }
 
 func TestParamEnumRejectsMismatchedTypes(t *testing.T) {
