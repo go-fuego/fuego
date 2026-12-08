@@ -278,6 +278,9 @@ func TestGenerateTokenToCookies(t *testing.T) {
 	authCookie := w.Result().Cookies()[0]
 	require.NotEmpty(t, authCookie)
 	require.Equal(t, JWTCookieName, authCookie.Name)
+	require.True(t, authCookie.HttpOnly)
+	require.True(t, authCookie.Secure)
+	require.Equal(t, http.SameSiteLaxMode, authCookie.SameSite)
 }
 
 func TestTokenToContext(t *testing.T) {
@@ -331,6 +334,10 @@ func TestSecurity_CookieLogoutHandler(t *testing.T) {
 	authCookie := cookies[0]
 	require.NotEmpty(t, authCookie)
 	require.Equal(t, JWTCookieName, authCookie.Name)
+	require.Equal(t, -1, authCookie.MaxAge)
+	require.True(t, authCookie.HttpOnly)
+	require.True(t, authCookie.Secure)
+	require.Equal(t, http.SameSiteLaxMode, authCookie.SameSite)
 }
 
 func TestSecurity_RefreshHandler(t *testing.T) {
