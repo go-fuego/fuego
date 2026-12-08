@@ -45,5 +45,11 @@
   },
   "engines": {
     "node": ">=20.0"
+  },
+  "overrides": {
+    "serialize-javascript": "^7.1.5",
+    "tinypool": "^2.2.0",
+    "uuid": "^11.1.1",
+    "websocket-driver": "^0.8.3"
   }
 }
