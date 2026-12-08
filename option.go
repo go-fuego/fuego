@@ -237,6 +237,12 @@ func setParameterEnum(name string, schema *openapi3.Schema, values []any) {
 		}
 	}
 	schema.Enum = values
+
+	if schema.Default != nil && len(values) > 0 {
+		if !slices.Contains(values, schema.Default) {
+			panic(fmt.Sprintf("parameter %q default value %v is not in enum %v", name, schema.Default, values))
+		}
+	}
 }
 
 // OptionResponseHeader declares a response header for the route.
