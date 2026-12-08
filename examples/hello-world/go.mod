@@ -5,6 +5,7 @@ go 1.26.11
 require github.com/go-fuego/fuego v0.21.0
 
 require (
+	github.com/dlclark/regexp2 v1.12.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/getkin/kin-openapi v0.153.0 // indirect
 	github.com/go-openapi/jsonpointer v1.0.1 // indirect
