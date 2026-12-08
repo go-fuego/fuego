@@ -16,6 +16,8 @@ updates:
     open-pull-requests-limit: 10
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: "gomod"
     directories:
@@ -37,6 +39,8 @@ updates:
     open-pull-requests-limit: 10
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: github-actions
     directory: /
@@ -48,3 +52,5 @@ updates:
     open-pull-requests-limit: 10
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
