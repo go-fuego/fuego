@@ -3,7 +3,7 @@ module github.com/go-fuego/fuego/middleware/basicauth
 go 1.26.11
 
 require (
-	github.com/go-fuego/fuego v0.18.8
+	github.com/go-fuego/fuego v0.21.0
 	github.com/stretchr/testify v1.12.1
 )
 
@@ -17,9 +17,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/gorilla/schema v1.4.1 // indirect
-	github.com/kr/pretty v0.3.1 // indirect
 	github.com/leodido/go-urn v1.5.0 // indirect
-	github.com/rogpeppe/go-internal v1.16.0 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
