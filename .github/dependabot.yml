@@ -9,6 +9,10 @@ updates:
         applies-to: version-updates
         patterns:
           - "*"
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
     open-pull-requests-limit: 10
     schedule:
       interval: "weekly"
@@ -19,9 +23,15 @@ updates:
       - /cmd/**/*
       - /examples/**/*
       - /extra/**/*
+      - /middleware/**/*
+      - /testing-from-outside
     groups:
       all:
         applies-to: version-updates
+        patterns:
+          - "*"
+      security:
+        applies-to: security-updates
         patterns:
           - "*"
     open-pull-requests-limit: 10
@@ -38,4 +48,3 @@ updates:
     open-pull-requests-limit: 10
     schedule:
       interval: weekly
-    
