@@ -99,6 +99,7 @@ func TestParamEnumRejectsMismatchedTypes(t *testing.T) {
 		{"integer", func(r *fuego.BaseRoute) { option.QueryInt("value", "", param.Enum("10"))(r) }},
 		{"slice for scalar", func(r *fuego.BaseRoute) { option.Query("value", "", param.Enum([]string{"a"}))(r) }},
 		{"array item", option.QueryArray("value", "", reflect.Int, param.Enum(1, "2"))},
+		{"default not in enum", func(r *fuego.BaseRoute) { option.Query("value", "", param.Default("c"), param.Enum("a", "b"))(r) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Panics(t, func() {
