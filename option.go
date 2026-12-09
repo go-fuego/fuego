@@ -91,37 +91,7 @@ func OptionQueryBool(name, description string, options ...ParamOption) RouteOpti
 // The list of options is in the param package.
 func OptionQueryArray(name, description string, elemKind reflect.Kind, options ...ParamOption) RouteOption {
 	return func(r *BaseRoute) {
-		param, openapiParam := buildParam(name, append(options, ParamDescription(description), paramType(QueryParamType))...)
-
-		// Preserve the default value from the original schema before replacement
-		var preservedDefault any
-		if openapiParam.Schema != nil && openapiParam.Schema.Value != nil {
-			preservedDefault = openapiParam.Schema.Value.Default
-		}
-
-		// Create an array schema
-		arraySchema := openapi3.NewSchema()
-		arraySchema.Type = &openapi3.Types{openapi3.TypeArray}
-
-		// Set the items type based on the element kind
-		itemsSchema := openapi3.NewSchema()
-		switch elemKind {
-		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-			itemsSchema.Type = &openapi3.Types{openapi3.TypeInteger}
-		case reflect.Float32, reflect.Float64:
-			itemsSchema.Type = &openapi3.Types{openapi3.TypeNumber}
-		case reflect.Bool:
-			itemsSchema.Type = &openapi3.Types{openapi3.TypeBoolean}
-		default:
-			itemsSchema.Type = &openapi3.Types{openapi3.TypeString}
-		}
-
-		setParameterEnum(name, itemsSchema, param.Enum)
-		arraySchema.Items = &openapi3.SchemaRef{Value: itemsSchema}
-		// Restore the preserved default value
-		arraySchema.Default = preservedDefault
-		openapiParam.Schema = &openapi3.SchemaRef{Value: arraySchema}
+		param, openapiParam := buildArrayParam(name, elemKind, append(options, ParamDescription(description), paramType(QueryParamType))...)
 
 		r.Operation.AddParameter(openapiParam)
 		if r.Params == nil {
@@ -180,68 +150,55 @@ func paramType(paramType ParamType) func(*OpenAPIParam) {
 	}
 }
 
-func panicsIfNotCorrectType(openapiParam *openapi3.Parameter, exampleValue any) any {
-	if exampleValue == nil {
-		return nil
+// validateParam panics if the default, examples or enum values don't match the
+// schema type.
+func validateParam(name string, param OpenAPIParam, schema *openapi3.Schema) {
+	if param.Default != nil && !isSlice(param.Default) {
+		checkSchemaType(name, "default", schema, param.Default)
 	}
+	for _, example := range param.Examples {
+		if example != nil && !isSlice(example) {
+			checkSchemaType(name, "example", schema, example)
+		}
+	}
+	validateEnum(name, param.Enum, schema)
 
-	// Check if the value is a slice (array default) - skip type validation
-	// Arrays will be validated later when the schema is properly set
-	if reflect.TypeOf(exampleValue).Kind() == reflect.Slice {
-		return exampleValue
-	}
-
-	if openapiParam.Schema.Value.Type.Is("integer") {
-		_, ok := exampleValue.(int)
-		if !ok {
-			panic(fmt.Sprintf("example value must be an integer, got %T", exampleValue))
+	if param.Default != nil && len(param.Enum) > 0 {
+		if !slices.Contains(param.Enum, param.Default) {
+			panic(fmt.Sprintf("parameter %q default value %v is not in enum %v", name, param.Default, param.Enum))
 		}
 	}
-	if openapiParam.Schema.Value.Type.Is("boolean") {
-		_, ok := exampleValue.(bool)
-		if !ok {
-			panic(fmt.Sprintf("example value must be a boolean, got %T", exampleValue))
-		}
-	}
-	if openapiParam.Schema.Value.Type.Is("string") {
-		_, ok := exampleValue.(string)
-		if !ok {
-			panic(fmt.Sprintf("example value must be a string, got %T", exampleValue))
-		}
-	}
-	return exampleValue
 }
 
-// Check the enum against the final schema, which for an array query is the
-// item schema rather than the provisional schema used for defaults.
-func setParameterEnum(name string, schema *openapi3.Schema, values []any) {
+func validateEnum(name string, values []any, schema *openapi3.Schema) {
 	for _, value := range values {
-		typ := schema.Type
-		var valid bool
-		switch reflect.ValueOf(value).Kind() {
-		case reflect.Invalid:
-			valid = schema.Nullable || typ.Includes("null")
-		case reflect.String:
-			valid = typ.Includes(openapi3.TypeString)
-		case reflect.Bool:
-			valid = typ.Includes(openapi3.TypeBoolean)
-		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-			valid = typ.Includes(openapi3.TypeInteger) || typ.Includes(openapi3.TypeNumber)
-		case reflect.Float32, reflect.Float64:
-			f := reflect.ValueOf(value).Float()
-			valid = typ.Includes(openapi3.TypeNumber) && !math.IsNaN(f) && !math.IsInf(f, 0)
-		}
-		if !valid {
-			panic(fmt.Sprintf("parameter %q enum value must match schema type %v, got %T", name, typ.Slice(), value))
-		}
+		checkSchemaType(name, "enum value", schema, value)
 	}
-	schema.Enum = values
+}
 
-	if schema.Default != nil && len(values) > 0 {
-		if !slices.Contains(values, schema.Default) {
-			panic(fmt.Sprintf("parameter %q default value %v is not in enum %v", name, schema.Default, values))
-		}
+func isSlice(v any) bool {
+	return reflect.TypeOf(v).Kind() == reflect.Slice
+}
+
+func checkSchemaType(name, label string, schema *openapi3.Schema, value any) {
+	typ := schema.Type
+	var valid bool
+	switch reflect.ValueOf(value).Kind() {
+	case reflect.Invalid:
+		valid = schema.Nullable || typ.Includes("null")
+	case reflect.String:
+		valid = typ.Includes(openapi3.TypeString)
+	case reflect.Bool:
+		valid = typ.Includes(openapi3.TypeBoolean)
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		valid = typ.Includes(openapi3.TypeInteger) || typ.Includes(openapi3.TypeNumber)
+	case reflect.Float32, reflect.Float64:
+		f := reflect.ValueOf(value).Float()
+		valid = typ.Includes(openapi3.TypeNumber) && !math.IsNaN(f) && !math.IsInf(f, 0)
+	}
+	if !valid {
+		panic(fmt.Sprintf("parameter %q %s must match schema type %v, got %T", name, label, typ.Slice(), value))
 	}
 }
 
@@ -255,7 +212,6 @@ func setParameterEnum(name string, schema *openapi3.Schema, values []any) {
 // The list of options is in the param package.
 func OptionResponseHeader(name, description string, options ...ParamOption) RouteOption {
 	apiParam, openapiParam := buildParam(name, options...)
-	setParameterEnum(name, openapiParam.Schema.Value, apiParam.Enum)
 
 	openapiParam.Name = ""
 	openapiParam.In = ""
@@ -288,7 +244,47 @@ func OptionResponseHeader(name, description string, options ...ParamOption) Rout
 	}
 }
 
+// buildParam builds a scalar parameter and validates it against its schema.
 func buildParam(name string, options ...ParamOption) (OpenAPIParam, *openapi3.Parameter) {
+	param, openapiParam := assembleParam(name, options...)
+	validateParam(name, param, openapiParam.Schema.Value)
+	return param, openapiParam
+}
+
+// buildArrayParam builds an array parameter whose items are of elemKind.
+func buildArrayParam(name string, elemKind reflect.Kind, options ...ParamOption) (OpenAPIParam, *openapi3.Parameter) {
+	param, openapiParam := assembleParam(name, options...)
+
+	itemsSchema := openapi3.NewSchema()
+	switch elemKind {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		itemsSchema.Type = &openapi3.Types{openapi3.TypeInteger}
+	case reflect.Float32, reflect.Float64:
+		itemsSchema.Type = &openapi3.Types{openapi3.TypeNumber}
+	case reflect.Bool:
+		itemsSchema.Type = &openapi3.Types{openapi3.TypeBoolean}
+	default:
+		itemsSchema.Type = &openapi3.Types{openapi3.TypeString}
+	}
+	itemsSchema.Enum = param.Enum
+
+	arraySchema := openapi3.NewSchema()
+	arraySchema.Type = &openapi3.Types{openapi3.TypeArray}
+	arraySchema.Items = &openapi3.SchemaRef{Value: itemsSchema}
+	arraySchema.Default = param.Default
+	openapiParam.Schema = &openapi3.SchemaRef{Value: arraySchema}
+
+	// Default and examples describe the whole array, so only the enum is
+	// checked against the item type.
+	validateEnum(name, param.Enum, itemsSchema)
+
+	return param, openapiParam
+}
+
+// assembleParam applies the options and builds the OpenAPI parameter without
+// validating it.
+func assembleParam(name string, options ...ParamOption) (OpenAPIParam, *openapi3.Parameter) {
 	param := OpenAPIParam{
 		Name: name,
 	}
@@ -310,7 +306,8 @@ func buildParam(name string, options ...ParamOption) (OpenAPIParam, *openapi3.Pa
 	if param.GoType != "" {
 		openapiParam.Schema.Value.Type = &openapi3.Types{param.GoType}
 	}
-	openapiParam.Schema.Value.Default = panicsIfNotCorrectType(openapiParam, param.Default)
+	openapiParam.Schema.Value.Default = param.Default
+	openapiParam.Schema.Value.Enum = param.Enum
 
 	if param.Required {
 		openapiParam.Required = param.Required
@@ -320,7 +317,7 @@ func buildParam(name string, options ...ParamOption) (OpenAPIParam, *openapi3.Pa
 			openapiParam.Examples = make(openapi3.Examples)
 		}
 		exampleOpenAPI := openapi3.NewExample(name)
-		exampleOpenAPI.Value = panicsIfNotCorrectType(openapiParam, exampleValue)
+		exampleOpenAPI.Value = exampleValue
 		openapiParam.Examples[name] = &openapi3.ExampleRef{Value: exampleOpenAPI}
 	}
 
@@ -337,7 +334,6 @@ func buildParam(name string, options ...ParamOption) (OpenAPIParam, *openapi3.Pa
 // OptionParam registers a parameter for the route. Prefer using the [OptionQuery], [OptionQueryInt], [OptionHeader], [OptionCookie] shortcuts.
 func OptionParam(name string, options ...ParamOption) RouteOption {
 	param, openapiParam := buildParam(name, options...)
-	setParameterEnum(name, openapiParam.Schema.Value, param.Enum)
 
 	return func(r *BaseRoute) {
 		r.Operation.AddParameter(openapiParam)
