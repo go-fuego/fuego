@@ -110,3 +110,11 @@ func TestParamEnumRejectsMismatchedTypes(t *testing.T) {
 		})
 	}
 }
+
+func TestParamArrayExampleNotCheckedAgainstItemType(t *testing.T) {
+	assert.NotPanics(t, func() {
+		fuego.Get(fuego.NewServer(), "/test", func(fuego.ContextNoBody) (string, error) {
+			return "", nil
+		}, option.QueryArray("tags", "Filter by tags", reflect.Int, param.Example("tag list", "1,2,3")))
+	})
+}
