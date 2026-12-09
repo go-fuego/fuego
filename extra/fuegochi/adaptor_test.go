@@ -14,7 +14,7 @@ import (
 )
 
 func TestMountedTypedRoute(t *testing.T) {
-	app, root := fuego.NewServer(), chi.NewRouter()
+	app, root := fuego.NewEngine(), chi.NewRouter()
 	app.OpenAPI.Config.DisableLocalSave = true
 	type payload struct {
 		Name string `json:"name" validate:"required"`
@@ -33,8 +33,8 @@ func TestMountedTypedRoute(t *testing.T) {
 	}
 	root.Route("/api", func(api chi.Router) {
 		api.Use(mark("chi"))
-		r := fuegochi.New(app, api, "/api")
-		fuegochi.Post(r, "/items/{id:[0-9]{2,4}}", func(c fuego.ContextWithBody[payload]) (reply, error) {
+		r := fuegochi.WithMountPath(api, "/api")
+		fuegochi.Post(app, r, "/items/{id:[0-9]{2,4}}", func(c fuego.ContextWithBody[payload]) (reply, error) {
 			body, err := c.Body()
 			return reply{ID: c.PathParam("id"), Name: body.Name}, err
 		}, fuego.OptionDefaultStatusCode(http.StatusCreated), fuego.OptionMiddleware(mark("fuego")))
@@ -69,10 +69,10 @@ func TestMountedTypedRoute(t *testing.T) {
 	}
 }
 
-func TestAddStd(t *testing.T) {
-	app, router := fuego.NewServer(), chi.NewRouter()
+func TestDeleteChi(t *testing.T) {
+	app, router := fuego.NewEngine(), chi.NewRouter()
 	app.OpenAPI.Config.DisableLocalSave = true
-	fuegochi.AddStd(fuegochi.New(app, router, ""), http.MethodDelete, "/items/{id}", func(w http.ResponseWriter, req *http.Request) {
+	fuegochi.DeleteChi(app, router, "/items/{id}", func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("X-Item", chi.URLParam(req, "id"))
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -84,5 +84,47 @@ func TestAddStd(t *testing.T) {
 	path := app.OutputOpenAPISpec().Paths.Find("/items/{id}")
 	if path == nil || path.Delete == nil {
 		t.Fatal("native handler missing from OpenAPI")
+	}
+}
+
+func TestOpenAPIRoutes(t *testing.T) {
+	engine := fuego.NewEngine()
+	engine.OpenAPI.Config.DisableLocalSave = true
+	engine.OpenAPI.Config.SpecURL = "/docs/schema.json"
+	engine.OpenAPI.Config.SwaggerURL = "/docs"
+	engine.OpenAPI.Config.SwaggerMiddlewares = []func(http.Handler) http.Handler{
+		func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("X-Docs", "true")
+				next.ServeHTTP(w, r)
+			})
+		},
+	}
+	router := chi.NewRouter()
+	fuegochi.Put(engine, router, "/items/{id}", func(c fuego.ContextNoBody) (string, error) {
+		return c.PathParam("id"), nil
+	})
+	engine.RegisterOpenAPIRoutes(&fuegochi.OpenAPIHandler{Router: router})
+
+	request := func(method, path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+		return w
+	}
+	if got := request(http.MethodPut, "/items/sample"); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), "sample") {
+		t.Fatalf("typed PUT: %d %s", got.Code, got.Body)
+	}
+	spec := request(http.MethodGet, "/docs/schema.json")
+	var doc struct {
+		Paths map[string]map[string]json.RawMessage
+	}
+	if spec.Code != http.StatusOK || spec.Header().Get("X-Docs") != "true" {
+		t.Fatalf("spec: %d %v", spec.Code, spec.Header())
+	}
+	if err := json.Unmarshal(spec.Body.Bytes(), &doc); err != nil || len(doc.Paths) != 1 || doc.Paths["/items/{id}"]["put"] == nil {
+		t.Fatalf("unexpected paths: %v, %v", doc.Paths, err)
+	}
+	if ui := request(http.MethodGet, "/docs"); ui.Code != http.StatusOK || ui.Header().Get("X-Docs") != "true" || !strings.Contains(ui.Body.String(), "/docs/schema.json") {
+		t.Fatalf("UI: %d %v %s", ui.Code, ui.Header(), ui.Body)
 	}
 }

@@ -1,27 +1,24 @@
 # Use Fuego with Chi
 
-Register typed Fuego handlers on an existing Chi router, while Chi keeps
-serving requests and running its middleware.
+Keep your Chi router and middleware. Start by documenting a native
+`http.HandlerFunc`, then migrate individual routes to typed Fuego handlers.
 
 ```go
-app := fuego.NewServer()
 router := chi.NewRouter()
-routes := fuegochi.New(app, router, "")
+engine := fuego.NewEngine()
 
-fuegochi.Get(routes, "/items/{id}", func(c fuego.ContextNoBody) (string, error) {
+fuegochi.PostChi(engine, router, "/legacy", func(w http.ResponseWriter, r *http.Request) {
+    w.WriteHeader(http.StatusNoContent)
+})
+fuegochi.Post(engine, router, "/items/{id}", func(c fuego.ContextNoBody) (string, error) {
     return c.PathParam("id"), nil
 })
-
-spec := app.OutputOpenAPISpec()
+engine.RegisterOpenAPIRoutes(&fuegochi.OpenAPIHandler{Router: router})
 ```
 
-Import the adapter from `github.com/go-fuego/fuego/extra/fuegochi`.
-Pass the full prefix as the last argument to `New` from inside a mounted
-subrouter, for example `"/api"` inside `router.Route("/api", ...)`.
-Register routes relative to that subrouter as usual. The prefix is used for
-OpenAPI only. A Chi constraint such as `{id:[0-9]+}` is still enforced by the
-router and appears as `{id}` in the spec.
+Use `WithMountPath(subrouter, "/api")` inside `router.Route("/api", ...)` to
+include the full mount pattern in OpenAPI. Chi still matches routes and
+enforces constraints such as `{id:[0-9]+}`; the spec shows `{id}`.
 
-Use `Add` for other HTTP methods or `AddStd` to register an existing
-`http.HandlerFunc`. Start Chi as usual; the Fuego server supplies handler
-configuration and OpenAPI generation, not the listener.
+See the [Chi example](../../examples/chi-compat) to run both types of handler
+and view the generated spec and UI.
