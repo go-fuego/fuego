@@ -8,7 +8,7 @@ PATHS := ./... ./examples/petstore/... $\
 	./extra/fuegogin/... ./examples/gin-compat/... $\
 	./extra/sql/... ./extra/sqlite3/... $\
 	./extra/fuegoecho/... ./examples/echo-compat/... $\
-	./extra/fuegomux/... ./examples/mux-compat/... ./extra/fuegochi/...
+	./extra/fuegomux/... ./examples/mux-compat/... ./extra/fuegochi/... ./examples/chi-compat/...
 test: 
 	go test $(PATHS)
 

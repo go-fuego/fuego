@@ -11,43 +11,126 @@ import (
 	"github.com/go-fuego/fuego"
 )
 
-// Router registers handlers on Chi and documents them with a Fuego server's engine.
-type Router struct {
-	server    *fuego.Server
-	router    chi.Router
+// OpenAPIHandler serves the spec and UI from the same Chi router as the API.
+type OpenAPIHandler struct {
+	Router chi.Router
+}
+
+// SpecHandler registers the JSON specification endpoint.
+func (o *OpenAPIHandler) SpecHandler(e *fuego.Engine) {
+	Get(e, o.Router, e.OpenAPI.Config.SpecURL, e.SpecHandler(), fuego.OptionHide(),
+		fuego.OptionMiddleware(e.OpenAPI.Config.SwaggerMiddlewares...))
+}
+
+// UIHandler registers the interactive documentation endpoint.
+func (o *OpenAPIHandler) UIHandler(e *fuego.Engine) {
+	GetChi(e, o.Router, e.OpenAPI.Config.SwaggerURL,
+		e.OpenAPI.Config.UIHandler(e.OpenAPI.Config.SpecURL).ServeHTTP, fuego.OptionHide(),
+		fuego.OptionMiddleware(e.OpenAPI.Config.SwaggerMiddlewares...))
+}
+
+type mountedRouter struct {
+	chi.Router
 	mountPath string
 }
 
-// New wraps a Chi router. mountPath is empty for a top-level router; for a
-// mounted router it is the full mount pattern, used only in the OpenAPI paths.
-func New(server *fuego.Server, router chi.Router, mountPath string) *Router {
-	return &Router{server: server, router: router, mountPath: strings.TrimRight(mountPath, "/")}
-}
-
-// Get registers a typed GET handler and adds its operation to the OpenAPI spec.
-func Get[T, B, P any](r *Router, pattern string, handler func(fuego.Context[B, P]) (T, error), options ...fuego.RouteOption) *fuego.Route[T, B, P] {
-	return Add(r, http.MethodGet, pattern, handler, options...)
-}
-
-// Post registers a typed POST handler and adds its operation to the OpenAPI spec.
-func Post[T, B, P any](r *Router, pattern string, handler func(fuego.Context[B, P]) (T, error), options ...fuego.RouteOption) *fuego.Route[T, B, P] {
-	return Add(r, http.MethodPost, pattern, handler, options...)
+// WithMountPath gives a Chi subrouter its full mount pattern for OpenAPI.
+// It does not change how Chi matches routes.
+func WithMountPath(router chi.Router, pattern string) chi.Router {
+	return mountedRouter{Router: router, mountPath: strings.TrimRight(pattern, "/")}
 }
 
 // Add registers a typed Fuego handler for the given HTTP method.
-func Add[T, B, P any](r *Router, method, pattern string, handler func(fuego.Context[B, P]) (T, error), options ...fuego.RouteOption) *fuego.Route[T, B, P] {
-	route := fuego.NewRoute[T, B, P](method, openAPIPath(r.mountPath+pattern), handler, r.server.Engine, options...)
-	return fuego.Registers(r.server.Engine, registration[T, B, P]{
-		router: r.router, pattern: pattern, route: route, handler: fuego.HTTPHandler(r.server, handler, route.BaseRoute),
+func Add[T, B, P any](engine *fuego.Engine, router chi.Router, method, pattern string, handler func(fuego.Context[B, P]) (T, error), options ...fuego.RouteOption) *fuego.Route[T, B, P] {
+	route := fuego.NewRoute[T, B, P](method, documentedPath(router, pattern), handler, engine, options...)
+	httpHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := fuego.NewNetHTTPContext[B, P](route.BaseRoute, w, r, fuego.ReadOptions)
+		fuego.Flow(engine, ctx, handler)
 	})
+	return fuego.Registers(engine, registration[T, B, P]{router: router, pattern: pattern, route: route, handler: httpHandler})
 }
 
-// AddStd registers a net/http handler on Chi and documents it with the given options.
-func AddStd(r *Router, method, pattern string, handler http.HandlerFunc, options ...fuego.RouteOption) *fuego.Route[any, any, any] {
-	route := fuego.NewRoute[any, any, any](method, openAPIPath(r.mountPath+pattern), handler, r.server.Engine, options...)
-	return fuego.Registers(r.server.Engine, registration[any, any, any]{
-		router: r.router, pattern: pattern, route: route, handler: handler,
-	})
+// AddChi registers an existing Chi/net/http handler and documents it with the given options.
+func AddChi(engine *fuego.Engine, router chi.Router, method, pattern string, handler http.HandlerFunc, options ...fuego.RouteOption) *fuego.Route[any, any, any] {
+	route := fuego.NewRoute[any, any, any](method, documentedPath(router, pattern), handler, engine, options...)
+	return fuego.Registers(engine, registration[any, any, any]{router: router, pattern: pattern, route: route, handler: handler})
+}
+
+// Get registers a GET route using a typed Fuego handler.
+func Get[T, B, P any](engine *fuego.Engine, router chi.Router, pattern string, handler func(fuego.Context[B, P]) (T, error), options ...fuego.RouteOption) *fuego.Route[T, B, P] {
+	return Add(engine, router, http.MethodGet, pattern, handler, options...)
+}
+
+// Post registers a POST route using a typed Fuego handler.
+func Post[T, B, P any](engine *fuego.Engine, router chi.Router, pattern string, handler func(fuego.Context[B, P]) (T, error), options ...fuego.RouteOption) *fuego.Route[T, B, P] {
+	return Add(engine, router, http.MethodPost, pattern, handler, options...)
+}
+
+// Put registers a PUT route using a typed Fuego handler.
+func Put[T, B, P any](engine *fuego.Engine, router chi.Router, pattern string, handler func(fuego.Context[B, P]) (T, error), options ...fuego.RouteOption) *fuego.Route[T, B, P] {
+	return Add(engine, router, http.MethodPut, pattern, handler, options...)
+}
+
+// Patch registers a PATCH route using a typed Fuego handler.
+func Patch[T, B, P any](engine *fuego.Engine, router chi.Router, pattern string, handler func(fuego.Context[B, P]) (T, error), options ...fuego.RouteOption) *fuego.Route[T, B, P] {
+	return Add(engine, router, http.MethodPatch, pattern, handler, options...)
+}
+
+// Delete registers a DELETE route using a typed Fuego handler.
+func Delete[T, B, P any](engine *fuego.Engine, router chi.Router, pattern string, handler func(fuego.Context[B, P]) (T, error), options ...fuego.RouteOption) *fuego.Route[T, B, P] {
+	return Add(engine, router, http.MethodDelete, pattern, handler, options...)
+}
+
+// Options registers a OPTIONS route using a typed Fuego handler.
+func Options[T, B, P any](engine *fuego.Engine, router chi.Router, pattern string, handler func(fuego.Context[B, P]) (T, error), options ...fuego.RouteOption) *fuego.Route[T, B, P] {
+	return Add(engine, router, http.MethodOptions, pattern, handler, options...)
+}
+
+// Head registers a HEAD route using a typed Fuego handler.
+func Head[T, B, P any](engine *fuego.Engine, router chi.Router, pattern string, handler func(fuego.Context[B, P]) (T, error), options ...fuego.RouteOption) *fuego.Route[T, B, P] {
+	return Add(engine, router, http.MethodHead, pattern, handler, options...)
+}
+
+// GetChi registers a GET route using a native Chi handler.
+func GetChi(engine *fuego.Engine, router chi.Router, pattern string, handler http.HandlerFunc, options ...fuego.RouteOption) *fuego.Route[any, any, any] {
+	return AddChi(engine, router, http.MethodGet, pattern, handler, options...)
+}
+
+// PostChi registers a POST route using a native Chi handler.
+func PostChi(engine *fuego.Engine, router chi.Router, pattern string, handler http.HandlerFunc, options ...fuego.RouteOption) *fuego.Route[any, any, any] {
+	return AddChi(engine, router, http.MethodPost, pattern, handler, options...)
+}
+
+// PutChi registers a PUT route using a native Chi handler.
+func PutChi(engine *fuego.Engine, router chi.Router, pattern string, handler http.HandlerFunc, options ...fuego.RouteOption) *fuego.Route[any, any, any] {
+	return AddChi(engine, router, http.MethodPut, pattern, handler, options...)
+}
+
+// PatchChi registers a PATCH route using a native Chi handler.
+func PatchChi(engine *fuego.Engine, router chi.Router, pattern string, handler http.HandlerFunc, options ...fuego.RouteOption) *fuego.Route[any, any, any] {
+	return AddChi(engine, router, http.MethodPatch, pattern, handler, options...)
+}
+
+// DeleteChi registers a DELETE route using a native Chi handler.
+func DeleteChi(engine *fuego.Engine, router chi.Router, pattern string, handler http.HandlerFunc, options ...fuego.RouteOption) *fuego.Route[any, any, any] {
+	return AddChi(engine, router, http.MethodDelete, pattern, handler, options...)
+}
+
+// OptionsChi registers a OPTIONS route using a native Chi handler.
+func OptionsChi(engine *fuego.Engine, router chi.Router, pattern string, handler http.HandlerFunc, options ...fuego.RouteOption) *fuego.Route[any, any, any] {
+	return AddChi(engine, router, http.MethodOptions, pattern, handler, options...)
+}
+
+// HeadChi registers a HEAD route using a native Chi handler.
+func HeadChi(engine *fuego.Engine, router chi.Router, pattern string, handler http.HandlerFunc, options ...fuego.RouteOption) *fuego.Route[any, any, any] {
+	return AddChi(engine, router, http.MethodHead, pattern, handler, options...)
+}
+
+func documentedPath(router chi.Router, pattern string) string {
+	if mounted, ok := router.(mountedRouter); ok {
+		pattern = mounted.mountPath + pattern
+	}
+	return openAPIPath(pattern)
 }
 
 type registration[T, B, P any] struct {

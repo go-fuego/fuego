@@ -5,6 +5,7 @@ use (
 	./cmd/fuego
 	./examples/acme-tls
 	./examples/basic
+	./examples/chi-compat
 	./examples/crud-gorm
 	./examples/custom-errors
 	./examples/custom-serializer
