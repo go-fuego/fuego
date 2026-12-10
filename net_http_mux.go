@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -31,11 +32,15 @@ func Group(s *Server, path string, routeOptions ...func(*BaseRoute)) *Server {
 	}
 
 	newServer := *s
-	newServer.routeOptions = append([]func(*BaseRoute){}, s.routeOptions...)
+	// Copy slices so that the group never shares a backing array with its
+	// parent or siblings. Otherwise appending to one group (via Use, route
+	// registration or options) could overwrite another group's middlewares.
+	newServer.middlewares = slices.Clone(s.middlewares)
+	newServer.routeOptions = slices.Clone(s.routeOptions)
 	newServer.basePath += path
 
 	if autoTag := strings.TrimLeft(path, "/"); !s.disableAutoGroupTags && autoTag != "" {
-		newServer.routeOptions = append(s.routeOptions, OptionTags(autoTag))
+		newServer.routeOptions = append(newServer.routeOptions, OptionTags(autoTag))
 	}
 	newServer.routeOptions = append(newServer.routeOptions, routeOptions...)
 
@@ -87,7 +92,7 @@ func Register[T, B, P any](s *Server, route Route[T, B, P], controller http.Hand
 	}
 	slog.Debug("registering controller " + fullPath)
 
-	route.Middlewares = append(s.middlewares, route.Middlewares...)
+	route.Middlewares = slices.Concat(s.middlewares, route.Middlewares)
 	s.Mux.Handle(fullPath, withMiddlewares(controller, route.Middlewares...))
 
 	return &route
@@ -141,8 +146,7 @@ func OptionsStd(s *Server, path string, controller func(http.ResponseWriter, *ht
 }
 
 func registerFuegoController[T, B, P any](s *Server, method, path string, controller func(Context[B, P]) (T, error), options ...RouteOption) *Route[T, B, P] {
-	options = append(options, OptionHeader("Accept", ""))
-	route := NewRoute[T, B, P](method, path, controller, s.Engine, append(s.routeOptions, options...)...)
+	route := NewRoute[T, B, P](method, path, controller, s.Engine, slices.Concat(s.routeOptions, options, []RouteOption{OptionHeader("Accept", "")})...)
 
 	return Registers(s.Engine, netHttpRouteRegisterer[T, B, P]{
 		s:          s,
@@ -152,7 +156,7 @@ func registerFuegoController[T, B, P any](s *Server, method, path string, contro
 }
 
 func registerStdController(s *Server, method, path string, controller func(http.ResponseWriter, *http.Request), options ...RouteOption) *Route[any, any, any] {
-	route := NewRoute[any, any, any](method, path, controller, s.Engine, append(s.routeOptions, options...)...)
+	route := NewRoute[any, any, any](method, path, controller, s.Engine, slices.Concat(s.routeOptions, options)...)
 
 	return Registers(s.Engine, netHttpRouteRegisterer[any, any, any]{
 		s:          s,
