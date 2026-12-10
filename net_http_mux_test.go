@@ -933,3 +933,78 @@ func TestCamelToHuman(t *testing.T) {
 		})
 	}
 }
+
+// Regression tests for GHSA-86fj-2747-56pc: groups must not share slice
+// backing arrays with their parent or siblings.
+func TestGroupMiddlewareIsolation(t *testing.T) {
+	pass := func(h http.Handler) http.Handler { return h }
+	deny := func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+		})
+	}
+	secret := func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("secret")) }
+	get := func(s *Server, path string) int {
+		w := httptest.NewRecorder()
+		s.Mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		return w.Code
+	}
+	newServer := func(n int, oneCall bool) *Server {
+		s := NewServer()
+		if oneCall {
+			mws := make([]func(http.Handler) http.Handler, n)
+			for i := range mws {
+				mws[i] = pass
+			}
+			Use(s, mws...)
+		} else {
+			for range n {
+				Use(s, pass)
+			}
+		}
+		return s
+	}
+
+	for _, oneCall := range []bool{false, true} {
+		for n := range 9 {
+			t.Run(fmt.Sprintf("Use sibling n=%d oneCall=%v", n, oneCall), func(t *testing.T) {
+				s := newServer(n, oneCall)
+				admin := Group(s, "/admin")
+				Use(admin, deny)
+				user := Group(s, "/user")
+				Use(user, pass)
+				GetStd(admin, "/x", secret)
+				require.Equal(t, http.StatusForbidden, get(s, "/admin/x"))
+			})
+
+			t.Run(fmt.Sprintf("parent route after child Use n=%d oneCall=%v", n, oneCall), func(t *testing.T) {
+				s := newServer(n, oneCall)
+				admin := Group(s, "/admin")
+				Use(admin, deny)
+				GetStd(s, "/public", secret, OptionMiddleware(pass))
+				GetStd(admin, "/x", secret)
+				require.Equal(t, http.StatusForbidden, get(s, "/admin/x"))
+				require.Equal(t, http.StatusOK, get(s, "/public"))
+			})
+
+			t.Run(fmt.Sprintf("OptionMiddleware sibling n=%d oneCall=%v", n, oneCall), func(t *testing.T) {
+				s := newServer(n, oneCall)
+				api := Group(s, "/api", OptionSummary("a"), OptionDescription("b"))
+				admin := Group(api, "/admin", OptionMiddleware(deny))
+				Group(api, "/user", OptionMiddleware(pass))
+				GetStd(admin, "/x", secret)
+				require.Equal(t, http.StatusForbidden, get(s, "/api/admin/x"))
+			})
+
+			t.Run(fmt.Sprintf("parent route after child OptionMiddleware n=%d oneCall=%v", n, oneCall), func(t *testing.T) {
+				s := newServer(n, oneCall)
+				api := Group(s, "/api", OptionSummary("a"), OptionDescription("b"))
+				admin := Group(api, "/admin", OptionMiddleware(deny))
+				GetStd(api, "/public", secret, OptionMiddleware(pass))
+				GetStd(admin, "/x", secret)
+				require.Equal(t, http.StatusForbidden, get(s, "/api/admin/x"))
+				require.Equal(t, http.StatusOK, get(s, "/api/public"))
+			})
+		}
+	}
+}
