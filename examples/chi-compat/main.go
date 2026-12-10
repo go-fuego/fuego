@@ -29,10 +29,12 @@ func routes() http.Handler {
 		documented := fuegochi.WithMountPath(api, "/api")
 
 		// Keep the existing Chi handler and document it.
-		fuegochi.PostChi(engine, documented, "/legacy/{id}", func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("X-Item", chi.URLParam(r, "id"))
-			w.WriteHeader(http.StatusNoContent)
-		}, fuego.OptionDefaultStatusCode(http.StatusNoContent))
+		documented.Route("/legacy", func(legacy chi.Router) {
+			fuegochi.PostChi(engine, legacy, "/{id}", func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("X-Item", chi.URLParam(r, "id"))
+				w.WriteHeader(http.StatusNoContent)
+			}, fuego.OptionDefaultStatusCode(http.StatusNoContent))
+		})
 
 		// Use a typed Fuego handler for the migrated route.
 		fuegochi.Post(engine, documented, "/items", func(c fuego.ContextWithBody[item]) (item, error) {

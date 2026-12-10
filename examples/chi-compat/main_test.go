@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestRoutes(t *testing.T) {
@@ -23,11 +25,12 @@ func TestRoutes(t *testing.T) {
 			r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
 			r.Header.Set("Content-Type", "application/json")
 			router.ServeHTTP(w, r)
-			if w.Code != tc.code || !strings.Contains(w.Body.String(), tc.want) {
-				t.Fatalf("got %d: %s", w.Code, w.Body)
+			require.Equal(t, tc.code, w.Code, w.Body.String())
+			if tc.want != "" {
+				require.Contains(t, w.Body.String(), tc.want)
 			}
-			if tc.path == "/api/legacy/one" && w.Header().Get("X-Item") != "one" {
-				t.Errorf("legacy header missing: %v", w.Header())
+			if tc.path == "/api/legacy/one" {
+				require.Equal(t, "one", w.Header().Get("X-Item"))
 			}
 		})
 	}
