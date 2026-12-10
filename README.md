@@ -200,6 +200,9 @@ func main() {
 }
 ```
 
+Already using Chi? The [Chi adapter](./extra/fuegochi/) adds Fuego handlers and
+OpenAPI to your existing router.
+
 ### Real-world examples
 
 Please see the [`/examples` folder](./examples/) for more examples.
