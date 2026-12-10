@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/stretchr/testify/require"
 
 	"github.com/go-fuego/fuego"
 	"github.com/go-fuego/fuego/extra/fuegochi"
@@ -53,17 +54,13 @@ func TestMountedRouterNesting(t *testing.T) {
 	} {
 		w := httptest.NewRecorder()
 		root.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
-		if w.Code != tc.status || (w.Header().Get("X-Grouped") == "yes") != tc.grouped {
-			t.Errorf("%s %s: status %d, grouped=%q; want %d, grouped=%v", tc.method, tc.path, w.Code, w.Header().Get("X-Grouped"), tc.status, tc.grouped)
-		}
+		require.Equal(t, tc.status, w.Code, "%s %s", tc.method, tc.path)
+		require.Equal(t, tc.grouped, w.Header().Get("X-Grouped") == "yes", "%s %s", tc.method, tc.path)
 		if tc.specPath != "" {
 			path := app.OutputOpenAPISpec().Paths.Find(tc.specPath)
-			if path == nil || path.GetOperation(tc.method) == nil {
-				t.Errorf("%s %s missing from OpenAPI", tc.method, tc.specPath)
-			}
+			require.NotNil(t, path, "%s", tc.specPath)
+			require.NotNil(t, path.GetOperation(tc.method), "%s %s", tc.method, tc.specPath)
 		}
 	}
-	if n := app.OutputOpenAPISpec().Paths.Len(); n != 4 {
-		t.Errorf("OpenAPI has %d paths; want 4", n)
-	}
+	require.Equal(t, 4, app.OutputOpenAPISpec().Paths.Len())
 }

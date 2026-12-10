@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/stretchr/testify/require"
 
 	"github.com/go-fuego/fuego"
 	"github.com/go-fuego/fuego/extra/fuegochi"
@@ -49,24 +50,22 @@ func TestMountedTypedRoute(t *testing.T) {
 
 	ok := send("/api/items/42", `{"name":"sample"}`)
 	var got reply
-	err := json.Unmarshal(ok.Body.Bytes(), &got)
-	if ok.Code != http.StatusCreated || err != nil || got != (reply{ID: "42", Name: "sample"}) {
-		t.Fatalf("valid response: status %d, body %q, decode error %v", ok.Code, ok.Body, err)
-	}
-	if got := strings.Join(ok.Header().Values("X-Middleware"), ","); got != "chi,fuego" {
-		t.Fatalf("middleware order = %q", got)
-	}
-	if bad := send("/api/items/42", "{}"); bad.Code < 400 || bad.Code >= 500 {
-		t.Fatalf("invalid body must be a client error: %d, %s", bad.Code, bad.Body)
-	}
-	if bad := send("/api/items/no", `{"name":"sample"}`); bad.Code != http.StatusNotFound {
-		t.Fatalf("Chi constraint was not applied: %d", bad.Code)
-	}
+	require.Equal(t, http.StatusCreated, ok.Code, "body: %s", ok.Body)
+	require.NoError(t, json.Unmarshal(ok.Body.Bytes(), &got))
+	require.Equal(t, reply{ID: "42", Name: "sample"}, got)
+	require.Equal(t, []string{"chi", "fuego"}, ok.Header().Values("X-Middleware"))
+
+	bad := send("/api/items/42", "{}")
+	require.GreaterOrEqual(t, bad.Code, http.StatusBadRequest, "body: %s", bad.Body)
+	require.Less(t, bad.Code, http.StatusInternalServerError, "body: %s", bad.Body)
+	require.Equal(t, http.StatusNotFound, send("/api/items/no", `{"name":"sample"}`).Code)
+
 	spec := app.OutputOpenAPISpec()
+	require.Equal(t, 1, spec.Paths.Len())
 	path := spec.Paths.Find("/api/items/{id}")
-	if path == nil || path.Post == nil || path.Post.RequestBody == nil || spec.Paths.Len() != 1 {
-		t.Fatalf("expected one documented POST with a request body under /api/items/{id}")
-	}
+	require.NotNil(t, path)
+	require.NotNil(t, path.Post)
+	require.NotNil(t, path.Post.RequestBody)
 }
 
 func TestDeleteChi(t *testing.T) {
@@ -78,13 +77,11 @@ func TestDeleteChi(t *testing.T) {
 	})
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, httptest.NewRequest(http.MethodDelete, "/items/example", nil))
-	if w.Code != http.StatusNoContent || w.Header().Get("X-Item") != "example" {
-		t.Fatalf("unexpected native handler response: %d, %v", w.Code, w.Header())
-	}
+	require.Equal(t, http.StatusNoContent, w.Code)
+	require.Equal(t, "example", w.Header().Get("X-Item"))
 	path := app.OutputOpenAPISpec().Paths.Find("/items/{id}")
-	if path == nil || path.Delete == nil {
-		t.Fatal("native handler missing from OpenAPI")
-	}
+	require.NotNil(t, path)
+	require.NotNil(t, path.Delete)
 }
 
 func TestOpenAPIRoutes(t *testing.T) {
@@ -111,20 +108,22 @@ func TestOpenAPIRoutes(t *testing.T) {
 		router.ServeHTTP(w, httptest.NewRequest(method, path, nil))
 		return w
 	}
-	if got := request(http.MethodPut, "/items/sample"); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), "sample") {
-		t.Fatalf("typed PUT: %d %s", got.Code, got.Body)
-	}
+	got := request(http.MethodPut, "/items/sample")
+	require.Equal(t, http.StatusOK, got.Code)
+	require.Contains(t, got.Body.String(), "sample")
+
 	spec := request(http.MethodGet, "/docs/schema.json")
 	var doc struct {
 		Paths map[string]map[string]json.RawMessage
 	}
-	if spec.Code != http.StatusOK || spec.Header().Get("X-Docs") != "true" {
-		t.Fatalf("spec: %d %v", spec.Code, spec.Header())
-	}
-	if err := json.Unmarshal(spec.Body.Bytes(), &doc); err != nil || len(doc.Paths) != 1 || doc.Paths["/items/{id}"]["put"] == nil {
-		t.Fatalf("unexpected paths: %v, %v", doc.Paths, err)
-	}
-	if ui := request(http.MethodGet, "/docs"); ui.Code != http.StatusOK || ui.Header().Get("X-Docs") != "true" || !strings.Contains(ui.Body.String(), "/docs/schema.json") {
-		t.Fatalf("UI: %d %v %s", ui.Code, ui.Header(), ui.Body)
-	}
+	require.Equal(t, http.StatusOK, spec.Code)
+	require.Equal(t, "true", spec.Header().Get("X-Docs"))
+	require.NoError(t, json.Unmarshal(spec.Body.Bytes(), &doc))
+	require.Len(t, doc.Paths, 1)
+	require.NotNil(t, doc.Paths["/items/{id}"]["put"])
+
+	ui := request(http.MethodGet, "/docs")
+	require.Equal(t, http.StatusOK, ui.Code)
+	require.Equal(t, "true", ui.Header().Get("X-Docs"))
+	require.Contains(t, ui.Body.String(), "/docs/schema.json")
 }
