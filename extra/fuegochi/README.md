@@ -17,8 +17,11 @@ engine.RegisterOpenAPIRoutes(&fuegochi.OpenAPIHandler{Router: router})
 ```
 
 Use `WithMountPath(subrouter, "/api")` inside `router.Route("/api", ...)` to
-include the full mount pattern in OpenAPI. Chi still matches routes and
-enforces constraints such as `{id:[0-9]+}`; the spec shows `{id}`.
+include the full mount pattern in OpenAPI. `Group` and `With` keep that prefix,
+and nested `Route` calls extend it. For a subrouter mounted separately with
+Chi's `Mount`, pass its full prefix to `WithMountPath` before registering the
+Fuego routes. Chi still enforces constraints such as `{id:[0-9]+}`; the spec
+shows `{id}`.
 
 See the [Chi example](../../examples/chi-compat) to run both types of handler
 and view the generated spec and UI.
