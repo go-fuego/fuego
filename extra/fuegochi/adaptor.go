@@ -40,6 +40,31 @@ func WithMountPath(router chi.Router, pattern string) chi.Router {
 	return mountedRouter{Router: router, mountPath: strings.TrimRight(pattern, "/")}
 }
 
+func (m mountedRouter) With(middlewares ...func(http.Handler) http.Handler) chi.Router {
+	return WithMountPath(m.Router.With(middlewares...), m.mountPath)
+}
+
+func (m mountedRouter) Group(fn func(chi.Router)) chi.Router {
+	if fn == nil {
+		return WithMountPath(m.Router.Group(nil), m.mountPath)
+	}
+	group := m.Router.Group(func(router chi.Router) {
+		fn(WithMountPath(router, m.mountPath))
+	})
+	return WithMountPath(group, m.mountPath)
+}
+
+func (m mountedRouter) Route(pattern string, fn func(chi.Router)) chi.Router {
+	mountPath := m.mountPath + pattern
+	if fn == nil {
+		return WithMountPath(m.Router.Route(pattern, nil), mountPath)
+	}
+	sub := m.Router.Route(pattern, func(router chi.Router) {
+		fn(WithMountPath(router, mountPath))
+	})
+	return WithMountPath(sub, mountPath)
+}
+
 // Add registers a typed Fuego handler for the given HTTP method.
 func Add[T, B, P any](engine *fuego.Engine, router chi.Router, method, pattern string, handler func(fuego.Context[B, P]) (T, error), options ...fuego.RouteOption) *fuego.Route[T, B, P] {
 	route := fuego.NewRoute[T, B, P](method, documentedPath(router, pattern), handler, engine, options...)
