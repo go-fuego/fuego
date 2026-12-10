@@ -36,6 +36,16 @@ type (
 	ContextWithParams[P any] = Context[any, P]
 )
 
+// ParamReader provides access to request parameters by type.
+type ParamReader interface {
+	HasQueryParam(key string) bool
+	HasHeader(key string) bool
+	HasCookie(key string) bool
+	QueryParam(name string) string
+	Header(key string) string
+	Cookie(name string) (*http.Cookie, error)
+}
+
 // Context is the context of the request.
 // It contains the request body, the path parameters, the query parameters, and the HTTP request.
 // Please do not use a pointer type as parameters.
@@ -73,7 +83,6 @@ type Context[B, P any] interface {
 	PathParamInt(name string) int
 	PathParamIntErr(name string) (int, error)
 
-	QueryParam(name string) string
 	QueryParamArr(name string) []string
 	QueryParamInt(name string) int // If the query parameter is not provided or is not an int, it returns the default given value. Use [Ctx.QueryParamIntErr] if you want to know if the query parameter is erroneous.
 	QueryParamIntErr(name string) (int, error)
@@ -102,10 +111,8 @@ type Context[B, P any] interface {
 	// By default, [templateToExecute] is added to the list of templates to override.
 	Render(templateToExecute string, data any, templateGlobsToOverride ...string) (CtxRenderer, error)
 
-	Cookie(name string) (*http.Cookie, error) // Get request cookie
-	SetCookie(cookie http.Cookie)             // Sets response cookie
-	Header(key string) string                 // Get request header
-	SetHeader(key, value string)              // Sets response header
+	SetCookie(cookie http.Cookie) // Sets response cookie
+	SetHeader(key, value string)  // Sets response header
 
 	// Returns the underlying net/http, gin or echo context.
 	//
