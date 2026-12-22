@@ -122,6 +122,7 @@ func OptionQueryArray(name, description string, elemKind reflect.Kind, options .
 		// Restore the preserved default value
 		arraySchema.Default = preservedDefault
 		openapiParam.Schema = &openapi3.SchemaRef{Value: arraySchema}
+		param.GoType = openapi3.TypeArray
 
 		r.Operation.AddParameter(openapiParam)
 		if r.Params == nil {

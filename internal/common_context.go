@@ -27,7 +27,7 @@ type OpenAPIParam struct {
 	Enum     []any
 	Type     ParamType
 
-	// integer, string, bool
+	// integer, string, boolean, array
 	GoType string
 
 	// Status codes for which this parameter is required.
