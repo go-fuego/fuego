@@ -1,6 +1,6 @@
 module github.com/go-fuego/fuego/examples/echo-compat
 
-go 1.26.11
+go 1.26.12
 
 replace github.com/go-fuego/fuego => ../..
 
