@@ -63,14 +63,15 @@ func helloWorld(c fuego.ContextNoBody) (string, error) {
 }
 ```
 
-Use `param.Enum` to list a parameter's allowed values in the generated spec:
+Use `param.Enum` to set a parameter's allowed values and list them in the
+generated spec:
 
 ```go
 option.Query("sort", "Sort field", param.Enum("name", "created"), param.Default("name"))
 ```
 
-For `option.QueryArray`, the enum describes each item. This option documents
-the values; it does not reject incoming requests.
+Requests with another value in a query, header or cookie parameter are rejected
+with a 400 error. For `option.QueryArray`, the enum applies to each item.
 
 ## Group Options, Options Groups & Custom Options
 

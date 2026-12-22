@@ -48,9 +48,10 @@ func ParamDefault(value any) ParamOption {
 	}
 }
 
-// ParamEnum documents the allowed values in the OpenAPI schema.
+// ParamEnum sets the allowed values and documents them in the OpenAPI schema.
 // For an array query parameter, the values apply to each item.
-// It does not validate incoming requests.
+// A request with another value in a query, header or cookie parameter is
+// rejected with a 400 error.
 func ParamEnum(values ...any) ParamOption {
 	values = slices.Clone(values)
 	return func(param *OpenAPIParam) {
