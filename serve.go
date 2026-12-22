@@ -121,6 +121,13 @@ func (s *Server) url() string {
 // Uses Route for route configuration. Optional.
 func HTTPHandler[ReturnType, Body, Params any](s *Server, controller func(c Context[Body, Params]) (ReturnType, error), route BaseRoute) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// net/http only removes the files of the request it created, not of its copies.
+		defer func() {
+			if r.MultipartForm != nil {
+				_ = r.MultipartForm.RemoveAll()
+			}
+		}()
+
 		var templates *template.Template
 		if s.template != nil {
 			templates = template.Must(s.template.Clone())

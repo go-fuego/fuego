@@ -603,7 +603,8 @@ func body[B, P any](c netHttpContext[B, P]) (B, error) {
 	contentType := c.Req.Header.Get("Content-Type")
 
 	// facilitate user-defined content type deserialization
-	if serdes, ok := c.route.contentTypeSerDes[contentType]; ok {
+	serdes, ok := findContentTypeSerDes(c.route.contentTypeSerDes, contentType)
+	if ok {
 		bodyDeserialized, err := serdes.Deserialize(c.Req.Context(), c.Req.Body)
 		if err != nil {
 			return body, err
@@ -615,7 +616,7 @@ func body[B, P any](c netHttpContext[B, P]) (B, error) {
 		return body, err
 	}
 
-	switch contentType {
+	switch mediaType(contentType) {
 	case "text/plain":
 		s, errReadingString := readString[string](c.Req.Context(), c.Req.Body, c.readOptions)
 		if errReadingString != nil {
@@ -633,7 +634,7 @@ func body[B, P any](c netHttpContext[B, P]) (B, error) {
 		body, err = readURLEncoded[B](c.Req, c.readOptions)
 	case "application/xml":
 		body, err = readXML[B](c.Req.Context(), c.Req.Body, c.readOptions)
-	case "application/x-yaml", "text/yaml; charset=utf-8", "application/yaml": // https://www.rfc-editor.org/rfc/rfc9512.html
+	case "application/x-yaml", "text/yaml", "application/yaml": // https://www.rfc-editor.org/rfc/rfc9512.html
 		body, err = readYAML[B](c.Req.Context(), c.Req.Body, c.readOptions)
 	case "application/octet-stream":
 		// Read c.Req Body to bytes

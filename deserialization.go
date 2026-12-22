@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"reflect"
+	"strings"
 
 	"github.com/gorilla/schema"
 	"gopkg.in/yaml.v3"
@@ -154,20 +156,60 @@ func newDecoder() *schema.Decoder {
 	return decoder
 }
 
-// ReadURLEncoded reads the request body as HTML Form.
+// maxMultipartMemory is how much of the files of a multipart form is kept in
+// memory, the rest goes to temporary files. It is the default of net/http.
+const maxMultipartMemory = 32 << 20
+
+// mediaType returns the media type of a Content-Type header, in lower case and
+// without its parameters such as charset or boundary.
+func mediaType(contentType string) string {
+	contentType, _, _ = strings.Cut(contentType, ";")
+	return strings.ToLower(strings.TrimSpace(contentType))
+}
+
+// findContentTypeSerDes returns the serializer registered for a Content-Type
+// header: for the whole header first, then for its media type.
+func findContentTypeSerDes(serDes map[string]SerDes, contentType string) (SerDes, bool) {
+	withoutParams, _, _ := strings.Cut(contentType, ";")
+	for _, key := range []string{contentType, strings.TrimSpace(withoutParams), mediaType(contentType)} {
+		if s, ok := serDes[key]; ok {
+			return s, true
+		}
+	}
+	return nil, false
+}
+
+// parseForm fills r.PostForm from a URL encoded or a multipart body.
+// The files of a multipart body are then available in r.MultipartForm.
+func parseForm(r *http.Request) error {
+	if mediaType(r.Header.Get("Content-Type")) == "multipart/form-data" {
+		return r.ParseMultipartForm(maxMultipartMemory) //nolint:gosec // G120: limiting the body is up to the caller, the server does it with [WithMaxBodySize].
+	}
+	return r.ParseForm()
+}
+
+// ReadURLEncoded reads the request body as HTML Form, URL encoded or multipart.
 func ReadURLEncoded[B any](r *http.Request) (B, error) {
 	return readURLEncoded[B](r, ReadOptions)
 }
 
-// readURLEncoded reads the request body as HTML Form.
+// readURLEncoded reads the request body as HTML Form, URL encoded or multipart.
 // Can be used independently of framework using [ReadURLEncoded],
 // or as a method of Context.
 func readURLEncoded[B any](r *http.Request, options readOptions) (B, error) {
 	var body B
 
-	err := r.ParseForm()
+	err := parseForm(r)
 	if err != nil {
-		return body, fmt.Errorf("cannot parse form: %w", err)
+		// A temporary file could not be written: not the fault of the client.
+		if pathError := new(fs.PathError); errors.As(err, &pathError) {
+			return body, fmt.Errorf("cannot store the files of the form: %w", err)
+		}
+		return body, BadRequestError{
+			Title:  "Decoding Failed",
+			Detail: "cannot parse form: " + err.Error(),
+			Err:    err,
+		}
 	}
 
 	decoder := newDecoder()
@@ -176,7 +218,7 @@ func readURLEncoded[B any](r *http.Request, options readOptions) (B, error) {
 	err = decoder.Decode(&body, r.PostForm)
 	if err != nil {
 		return body, BadRequestError{
-			Detail: "cannot decode x-www-form-urlencoded request body: " + err.Error(),
+			Detail: "cannot decode form request body: " + err.Error(),
 			Err:    err,
 			Errors: []ErrorItem{
 				{Name: "form", Reason: "check that the form is valid, and that the content-type is correct"},

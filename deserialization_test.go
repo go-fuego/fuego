@@ -7,7 +7,11 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"mime/multipart"
+	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -267,6 +271,117 @@ func TestReadURLEncoded(t *testing.T) {
 		_, err := ReadURLEncoded[any](r)
 		require.Error(t, err)
 	})
+}
+
+func TestReadURLEncodedMultipart(t *testing.T) {
+	newRequest := func(t *testing.T) *http.Request {
+		t.Helper()
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		require.NoError(t, form.WriteField("A", "a"))
+		require.NoError(t, form.WriteField("B", "1"))
+		file, err := form.CreateFormFile("upload", "hello.txt")
+		require.NoError(t, err)
+		_, err = file.Write([]byte("Hello World"))
+		require.NoError(t, err)
+		require.NoError(t, form.Close())
+
+		r := httptest.NewRequest(http.MethodPost, "/", &body)
+		r.Header.Set("Content-Type", form.FormDataContentType())
+		return r
+	}
+
+	t.Run("reads the fields and leaves the files to the controller", func(t *testing.T) {
+		r := newRequest(t)
+		res, err := ReadURLEncoded[BodyTest](r)
+		require.NoError(t, err)
+		require.Equal(t, BodyTest{A: "a", B: 1}, res)
+
+		file, header, err := r.FormFile("upload")
+		require.NoError(t, err)
+		require.Equal(t, "hello.txt", header.Filename)
+		content, err := io.ReadAll(file)
+		require.NoError(t, err)
+		require.Equal(t, "Hello World", string(content))
+	})
+
+	t.Run("reports a body that is not multipart as a bad request", func(t *testing.T) {
+		r := newRequest(t)
+		r.Header.Set("Content-Type", "multipart/form-data")
+		_, err := ReadURLEncoded[BodyTest](r)
+		require.ErrorAs(t, err, &BadRequestError{})
+	})
+}
+
+func TestMultipartTemporaryFiles(t *testing.T) {
+	newRequest := func(t *testing.T) *http.Request {
+		t.Helper()
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		require.NoError(t, form.WriteField("A", "a"))
+		file, err := form.CreateFormFile("upload", "large.bin")
+		require.NoError(t, err)
+		_, err = file.Write(make([]byte, maxMultipartMemory+1))
+		require.NoError(t, err)
+		require.NoError(t, form.Close())
+
+		r := httptest.NewRequest(http.MethodPost, "/", &body)
+		r.Header.Set("Content-Type", form.FormDataContentType())
+		return r
+	}
+
+	t.Run("are removed after the controller", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("TMPDIR", dir)
+
+		s := NewServer(WithMaxBodySize(64 << 20))
+		Post(s, "/", func(c ContextWithBody[BodyTest]) (string, error) {
+			_, err := c.Body()
+			files, _ := os.ReadDir(dir)
+			require.Len(t, files, 1)
+			return "ok", err
+		})
+		w := httptest.NewRecorder()
+		s.Mux.ServeHTTP(w, newRequest(t))
+		require.Equal(t, http.StatusOK, w.Code)
+
+		files, err := os.ReadDir(dir)
+		require.NoError(t, err)
+		require.Empty(t, files)
+	})
+
+	t.Run("that cannot be written are not a bad request", func(t *testing.T) {
+		t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+		_, err := ReadURLEncoded[BodyTest](newRequest(t))
+		require.Error(t, err)
+		require.NotErrorAs(t, err, &BadRequestError{})
+	})
+}
+
+type namedSerDes struct {
+	SerDes
+	name string
+}
+
+func TestFindContentTypeSerDes(t *testing.T) {
+	serDes := map[string]SerDes{
+		"application/vnd.a":            namedSerDes{name: "a"},
+		"application/vnd.a; version=2": namedSerDes{name: "2"},
+		"application/vnd.MyCo":         namedSerDes{name: "m"},
+	}
+	for contentType, name := range map[string]string{
+		"application/vnd.a":                   "a",
+		"application/vnd.a; charset=utf-8":    "a",
+		"Application/vnd.A;charset=utf-8":     "a",
+		"application/vnd.a; version=2":        "2",
+		"application/vnd.MyCo; charset=utf-8": "m",
+	} {
+		found, ok := findContentTypeSerDes(serDes, contentType)
+		require.True(t, ok, contentType)
+		require.Equal(t, namedSerDes{name: name}, found, contentType)
+	}
+	_, ok := findContentTypeSerDes(serDes, "application/json")
+	require.False(t, ok)
 }
 
 func TestConvertSQLNullString(t *testing.T) {

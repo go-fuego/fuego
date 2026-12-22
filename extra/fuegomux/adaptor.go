@@ -163,6 +163,13 @@ func applyMiddlewares(handler http.Handler, middlewares ...func(http.Handler) ht
 // MuxHandler converts a Fuego handler to an http.HandlerFunc.
 func MuxHandler[B, T, P any](engine *fuego.Engine, handler func(c fuego.Context[B, P]) (T, error), route fuego.BaseRoute) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// net/http only removes the files of the request it created, not of its copies.
+		defer func() {
+			if r.MultipartForm != nil {
+				_ = r.MultipartForm.RemoveAll()
+			}
+		}()
+
 		ctx := &muxContext[B, P]{
 			CommonContext: internal.CommonContext[B]{
 				CommonCtx:         r.Context(),

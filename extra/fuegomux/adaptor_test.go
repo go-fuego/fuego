@@ -1,13 +1,17 @@
 package fuegomux
 
 import (
+	"bytes"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/gorilla/mux"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/go-fuego/fuego"
 )
@@ -336,6 +340,79 @@ func TestBody_URLEncoded(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), `"greeting":"Hello World"`)
+}
+
+func TestBody_ContentTypeWithParameters(t *testing.T) {
+	e := fuego.NewEngine()
+	r := mux.NewRouter()
+
+	type Request struct {
+		Name string `json:"name" schema:"name" xml:"name" yaml:"name"`
+	}
+
+	Post(e, r, "/test", func(c fuego.ContextWithBody[Request]) (Request, error) {
+		return c.Body()
+	})
+
+	for _, tt := range []struct{ contentType, body string }{
+		{"application/x-www-form-urlencoded;charset=UTF-8", "name=World"},
+		{"application/xml; charset=utf-8", "<Request><name>World</name></Request>"},
+		{"Application/XML ; charset=utf-8", "<Request><name>World</name></Request>"},
+		{"text/yaml; charset=utf-8", "name: World"},
+		{"multipart/form-data; boundary=limit", "--limit\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nWorld\r\n--limit--\r\n"},
+	} {
+		t.Run(tt.contentType, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/test", strings.NewReader(tt.body))
+			req.Header.Set("Content-Type", tt.contentType)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			assert.Equal(t, http.StatusOK, w.Code)
+			assert.JSONEq(t, `{"name":"World"}`, w.Body.String())
+		})
+	}
+}
+
+func TestBody_MultipartRemovesTemporaryFiles(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+
+	type Request struct {
+		Name string `schema:"name"`
+	}
+
+	r := mux.NewRouter()
+	Post(fuego.NewEngine(), r, "/test", func(c fuego.ContextWithBody[Request]) (string, error) {
+		body, err := c.Body()
+		if err != nil {
+			return "", err
+		}
+		files, err := os.ReadDir(dir)
+		if err != nil {
+			return "", err
+		}
+		assert.Len(t, files, 1, "the file is too large for the memory")
+		return body.Name, nil
+	})
+
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	require.NoError(t, form.WriteField("name", "World"))
+	file, err := form.CreateFormFile("file", "large.bin")
+	require.NoError(t, err)
+	_, err = file.Write(make([]byte, 33<<20))
+	require.NoError(t, err)
+	require.NoError(t, form.Close())
+
+	req := httptest.NewRequest(http.MethodPost, "/test", &body)
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	files, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Empty(t, files)
 }
 
 func TestBody_DefaultsToJSON(t *testing.T) {
