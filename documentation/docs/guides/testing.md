@@ -12,7 +12,7 @@ func TestMyController(t *testing.T) {
     ctx := fuego.NewMockContext(MyRequestType{
         Name: "John",
         Age:  30,
-    })
+    }, any(nil))
 
     // Add query parameters
     ctx.SetQueryParamInt("page", 1)
@@ -63,7 +63,7 @@ func TestSearchUsersController(t *testing.T) {
     tests := []struct {
         name          string
         body          UserSearchRequest
-        setupContext  func(*fuego.MockContext[UserSearchRequest])
+        setupContext  func(*fuego.MockContext[UserSearchRequest, any])
         expectedError string
         expected      UserSearchResponse
     }{
@@ -74,14 +74,10 @@ func TestSearchUsersController(t *testing.T) {
                 MaxAge:    35,
                 NameQuery: "John",
             },
-            setupContext: func(ctx *fuego.MockContext[UserSearchRequest]) {
-                // Add query parameters with OpenAPI validation
-                ctx.WithQueryParamInt("page", 1,
-                    fuego.ParamDescription("Page number"),
-                    fuego.ParamDefault(1))
-                ctx.WithQueryParamInt("perPage", 20,
-                    fuego.ParamDescription("Items per page"),
-                    fuego.ParamDefault(20))
+            setupContext: func(ctx *fuego.MockContext[UserSearchRequest, any]) {
+                // Add query parameters
+                ctx.SetQueryParamInt("page", 1)
+                ctx.SetQueryParamInt("perPage", 20)
             },
             expected: UserSearchResponse{
                 // ... expected response
@@ -92,7 +88,7 @@ func TestSearchUsersController(t *testing.T) {
     for _, tt := range tests {
         t.Run(tt.name, func(t *testing.T) {
             // Create mock context with the test body
-            ctx := fuego.NewMockContext[UserSearchRequest](tt.body)
+            ctx := fuego.NewMockContext(tt.body, any(nil))
 
             // Set up context with query parameters
             if tt.setupContext != nil {

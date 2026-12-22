@@ -52,9 +52,9 @@ If you want to bypass the automatic serialization, you can directly write to the
 func helloWorld(c fuego.ContextNoBody) (any, error) {
 	w := c.Response()
 	w.Header().Set("Content-Type", "text/plain")
-	w.Write([]byte("Hello, World!"))                                      // Write directly to the response writer.
-	_ = json.NewEncoder(w).Encode(MyReturnType{Message: "Hello, World!"}) // You can also use json.NewEncoder(w).Encode to serialize data directly into JSON
-	fuego.SendJSON(w, MyReturnType{Message: "Hello, World!"})             // Or use fuego.SendJSON to serialize data directly into JSON
+	w.Write([]byte("Hello, World!"))                                       // Write directly to the response writer.
+	_ = json.NewEncoder(w).Encode(MyReturnType{Message: "Hello, World!"})  // You can also use json.NewEncoder(w).Encode to serialize data directly into JSON
+	fuego.SendJSON(w, c.Request(), MyReturnType{Message: "Hello, World!"}) // Or use fuego.SendJSON to serialize data directly into JSON
 
 	return nil, nil // If you return nil, nil fuego will not try to serialize a response
 }
@@ -81,9 +81,9 @@ var json = jsoniter.ConfigCompatibleWithStandardLibrary
 func main() {
 	s := fuego.NewServer()
 
-	s.Serialize = func(w http.ResponseWriter, ans any) {
+	s.Serialize = func(w http.ResponseWriter, r *http.Request, ans any) error {
 		w.Header().Set("Content-Type", "text/plain")
-		json.NewEncoder(w).Encode(ans)
+		return json.NewEncoder(w).Encode(ans)
 	}
 
 	fuego.Get(s, "/", helloWorld)
@@ -190,6 +190,10 @@ For routes that need to serve both API clients and web browsers, Fuego provides 
 package main
 
 import (
+	"context"
+	"html/template"
+	"io"
+
 	"github.com/go-fuego/fuego"
 )
 
@@ -208,16 +212,24 @@ func main() {
 		}
 
 		return fuego.DataOrHTML(
-			userData,                      // When Accept: application/json, return this data
-			renderUserProfile(userData),   // When Accept: text/html, render this HTML
+			userData,              // When Accept: application/json, return this data
+			UserProfile{userData}, // When Accept: text/html, render this HTML
 		), nil
 	})
 
 	s.Run()
 }
 
-func renderUserProfile(user UserData) string {
-	return "<h1>User Profile</h1><p>Name: " + user.Name + "</p><p>Email: " + user.Email + "</p>"
+var userProfile = template.Must(template.New("profile").Parse(
+	"<h1>User Profile</h1><p>Name: {{.Name}}</p><p>Email: {{.Email}}</p>",
+))
+
+// UserProfile implements fuego.CtxRenderer. Templ components, Gomponents and
+// the result of c.Render also work here.
+type UserProfile struct{ UserData }
+
+func (p UserProfile) Render(ctx context.Context, w io.Writer) error {
+	return userProfile.Execute(w, p)
 }
 ```
 

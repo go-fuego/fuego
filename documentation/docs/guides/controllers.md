@@ -96,9 +96,15 @@ package main
 
 import (
     "github.com/go-fuego/fuego"
+    "github.com/go-fuego/fuego/option"
+    "github.com/go-fuego/fuego/param"
 )
 
 type MyInput struct {
+    Name string `json:"name"`
+}
+
+type MyResponse struct {
     Name string `json:"name"`
 }
 
@@ -182,8 +188,11 @@ func MyController(c fuego.ContextNoBody) (MyResponse, error) {
 
 ```go
 func MyController(c fuego.ContextNoBody) (MyResponse, error) {
-	value := c.Cookie("my-cookie")
-	return MyResponse{}, nil
+	cookie, err := c.Cookie("my-cookie")
+	if err != nil {
+		return MyResponse{}, err
+	}
+	return MyResponse{Name: cookie.Value}, nil
 }
 ```
 
@@ -191,7 +200,7 @@ func MyController(c fuego.ContextNoBody) (MyResponse, error) {
 
 ```go
 func MyController(c fuego.ContextNoBody) (MyResponse, error) {
-	c.SetCookie("my-cookie", "value")
+	c.SetCookie(http.Cookie{Name: "my-cookie", Value: "value"})
 	return MyResponse{}, nil
 }
 ```

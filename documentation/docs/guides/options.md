@@ -50,7 +50,7 @@ They are options at the Engine level, reusable for all routers (`net/http`, `gin
 ```go
 s := fuego.NewServer(
 	fuego.WithEngineOptions(
-		fuego.WithErrorHandler(func(err error) error {
+		fuego.WithErrorHandler(func(ctx context.Context, err error) error {
 			return fmt.Errorf("my wrapper: %w", err)
 		}),
 		fuego.WithOpenAPIConfig(fuego.OpenAPIConfig{

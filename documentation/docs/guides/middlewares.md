@@ -19,11 +19,12 @@ You can add middlewares to a single route.
 They are treated as an option to the route handler.
 They will be added in the [`http.ServeMux`](https://pkg.go.dev/net/http#ServeMux) in the order they are declared, when registering the route.
 
-```go title="main.go" showLineNumbers {13-14}
+```go title="main.go" showLineNumbers {14-15}
 package main
 
 import (
 	"github.com/go-fuego/fuego"
+	"github.com/go-fuego/fuego/option"
 )
 
 func main() {
@@ -105,6 +106,7 @@ import (
 	"net/http"
 
 	"github.com/go-fuego/fuego"
+	"github.com/go-fuego/fuego/option"
 )
 
 func main() {

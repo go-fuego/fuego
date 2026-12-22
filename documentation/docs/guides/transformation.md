@@ -105,7 +105,7 @@ func getUser(c fuego.ContextNoBody) (UserResponse, error) {
 	}
 
 	// The OutTransform method will be called automatically before serialization
-	// After transformation, user.FullName will be "John Doe" and user.LastName will be "D***"
+	// After transformation, user.FullName will be "John D***" and user.LastName will be "D***"
 
 	return user, nil
 }

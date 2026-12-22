@@ -7,6 +7,8 @@ and return the gomponent.
 
 ```go
 import (
+	"database/sql"
+
 	"github.com/go-fuego/fuego"
 	"github.com/go-fuego/fuego/examples/full-app-gourmet/store"
 )
@@ -15,14 +17,14 @@ import (
 func (rs Resource) adminIngredients(c fuego.ContextNoBody) (fuego.Gomponent, error) {
 	searchParams := components.SearchParams{
 		Name:    c.QueryParam("name"),
-		PerPage: c.QueryParamInt("perPage", 20),
-		Page:    c.QueryParamInt("page", 1),
+		PerPage: c.QueryParamInt("perPage"),
+		Page:    c.QueryParamInt("page"),
 		URL:     "/admin/ingredients",
 		Lang:    c.MainLang(),
 	}
 
 	ingredients, err := rs.IngredientsQueries.SearchIngredients(c.Context(), store.SearchIngredientsParams{
-		Name:   "%" + searchParams.Name + "%",
+		Search: sql.NullString{String: searchParams.Name, Valid: true},
 		Limit:  int64(searchParams.PerPage),
 		Offset: int64(searchParams.Page-1) * int64(searchParams.PerPage),
 	})
