@@ -28,9 +28,10 @@ var Description = fuego.ParamDescription
 // Type is checked at start-time.
 var Default = fuego.ParamDefault
 
-// Enum documents the allowed values in the OpenAPI schema.
+// Enum sets the allowed values and documents them in the OpenAPI schema.
 // For an array query parameter, the values apply to each item.
-// It does not validate incoming requests.
+// A request with another value in a query, header or cookie parameter is
+// rejected with a 400 error.
 var Enum = fuego.ParamEnum
 
 // Example adds an example to the parameter. As per the OpenAPI 3.0 standard, the example must be given a name.
