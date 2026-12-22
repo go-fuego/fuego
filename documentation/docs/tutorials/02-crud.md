@@ -106,16 +106,15 @@ func main() {
 }
 ```
 
-If you've followed this far, `/books/:id` (GetBooks) has been implemented. 🥳
+If you've followed this far, `/books/{id}` (GetBooks) has been implemented. 🥳
 
 The generator will create the following routes:
 
 - `GET /books`: list all books
 - `POST /books`: create a new book
-- `GET /books/:id`: get a book by id
-- `PUT /books/:id`: update a book by id
-- `PATCH /books/:id`: update a book by id
-- `DELETE /books/:id`: delete a book by id
+- `GET /books/{id}`: get a book by id
+- `PUT /books/{id}`: update a book by id
+- `DELETE /books/{id}`: delete a book by id
 
 ## Manual
 
@@ -145,16 +144,16 @@ func main() {
 	fuego.Post(s, "/books", controller.CreateBook)
 
 	// Get a book by id
-	fuego.Get(s, "/books/:id", controller.GetBook)
+	fuego.Get(s, "/books/{id}", controller.GetBook)
 
 	// Update a book by id
-	fuego.Put(s, "/books/:id", controller.UpdateBook)
+	fuego.Put(s, "/books/{id}", controller.UpdateBook)
 
 	// Update a book by id
-	fuego.Patch(s, "/books/:id", controller.UpdateBook)
+	fuego.Patch(s, "/books/{id}", controller.UpdateBook)
 
 	// Delete a book by id
-	fuego.Delete(s, "/books/:id", controller.DeleteBook)
+	fuego.Delete(s, "/books/{id}", controller.DeleteBook)
 
 	s.Run()
 }

@@ -83,6 +83,7 @@ package main
 import (
 	"github.com/go-fuego/fuego"
 	"github.com/go-fuego/fuego/option"
+	"github.com/go-fuego/fuego/param"
 )
 
 // Define a reusable group of options

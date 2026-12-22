@@ -7,7 +7,7 @@ sidebar_position: 1
 Fuego supports rendering HTML templates with the
 [html/template](https://pkg.go.dev/html/template) package.
 
-Just use the `fuego.HTML` type as a return type for your handler, and return
+Just use the `fuego.CtxRenderer` type as a return type for your handler, and return
 `c.Render()` with the template name and data.
 
 ```go
@@ -22,7 +22,7 @@ func (rs Resource) unitPreselected(c fuego.ContextNoBody) (fuego.CtxRenderer, er
 
 	ingredient, err := rs.IngredientsQueries.GetIngredient(c.Context(), id)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	// highlight-start

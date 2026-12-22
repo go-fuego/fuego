@@ -90,6 +90,7 @@ The default `fuego.ErrorHandler` can be overridden using `fuego.WithErrorHandler
 
 ```go
 import (
+	"context"
 	"errors"
 
 	"modernc.org/sqlite"
@@ -113,14 +114,14 @@ func sqliteErrorHandler(err error) error {
 }
 
 // apply all error handlers that we want, like a chain of middlewares
-func customErrorHandler(err error) error {
-	return fuego.ErrorHandler(sqliteErrorHandler(myOtherCustomErrorHandler(err)))
+func customErrorHandler(ctx context.Context, err error) error {
+	return fuego.ErrorHandler(ctx, sqliteErrorHandler(myOtherCustomErrorHandler(err)))
 }
 
 func main() {
 	s := fuego.NewServer(
 		fuego.WithEngineOptions(
-			fuego.WithErrorHandler(customErrorHandler))
+			fuego.WithErrorHandler(customErrorHandler),
 		),
 	)
 
