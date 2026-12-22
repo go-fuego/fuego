@@ -834,6 +834,91 @@ func TestSetGeneratorSchemaCustomizer(t *testing.T) {
 	)
 }
 
+type recursiveList struct {
+	Children []recursiveList `json:"children"`
+}
+
+type recursivePointer struct {
+	Parent *recursivePointer `json:"parent"`
+}
+
+type recursiveMap struct {
+	Sub map[string]recursiveMap `json:"sub"`
+}
+
+type recursiveA struct {
+	B *recursiveB `json:"b"`
+}
+
+type recursiveB struct {
+	A *recursiveA `json:"a"`
+}
+
+func TestRecursiveTypesInSpec(t *testing.T) {
+	property := func(name string) func(*openapi3.Schema) *openapi3.SchemaRef {
+		return func(schema *openapi3.Schema) *openapi3.SchemaRef { return schema.Properties[name] }
+	}
+
+	tests := []struct {
+		name     string
+		register func(*Server)
+		schema   string
+		inner    func(*openapi3.Schema) *openapi3.SchemaRef
+		ref      string
+	}{
+		{
+			name:     "list",
+			register: registerRecursive[recursiveList],
+			schema:   "recursiveList",
+			inner:    func(schema *openapi3.Schema) *openapi3.SchemaRef { return schema.Properties["children"].Value.Items },
+			ref:      "recursiveList",
+		},
+		{
+			name:     "pointer",
+			register: registerRecursive[recursivePointer],
+			schema:   "recursivePointer",
+			inner:    property("parent"),
+			ref:      "recursivePointer",
+		},
+		{
+			name:     "map",
+			register: registerRecursive[recursiveMap],
+			schema:   "recursiveMap",
+			inner: func(schema *openapi3.Schema) *openapi3.SchemaRef {
+				return schema.Properties["sub"].Value.AdditionalProperties.Schema
+			},
+			ref: "recursiveMap",
+		},
+		{
+			name:     "two types",
+			register: registerRecursive[recursiveA],
+			schema:   "recursiveB",
+			inner:    property("a"),
+			ref:      "recursiveA",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := NewServer(WithEngineOptions(WithOpenAPIConfig(OpenAPIConfig{DisableLocalSave: true})))
+			tt.register(s)
+
+			spec := s.OutputOpenAPISpec()
+
+			inner := tt.inner(spec.Components.Schemas[tt.schema].Value)
+			require.Equal(t, "#/components/schemas/"+tt.ref, inner.Ref)
+			require.Same(t, spec.Components.Schemas[tt.ref].Value, inner.Value)
+			require.NoError(t, spec.Validate(t.Context()))
+			_, err := spec.MarshalJSON()
+			require.NoError(t, err)
+		})
+	}
+}
+
+func registerRecursive[T any](s *Server) {
+	Post(s, "/recursive", func(c ContextWithBody[T]) (T, error) { return c.Body() })
+}
+
 func Test_transformTypeName(t *testing.T) {
 	tests := []struct {
 		name     string
