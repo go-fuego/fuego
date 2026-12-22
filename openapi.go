@@ -16,17 +16,13 @@ import (
 
 func NewOpenAPI() *OpenAPI {
 	desc := NewOpenApiSpec()
-	return &OpenAPI{
-		description: &desc,
-		generator: openapi3gen.NewGenerator(
-			openapi3gen.SchemaCustomizer(SchemaCustomizer),
-			openapi3gen.CreateComponentSchemas(openapi3gen.ExportComponentSchemasOptions{
-				ExportComponentSchemas: true,
-			}),
-		),
+	openAPI := &OpenAPI{
+		description:            &desc,
 		globalOpenAPIResponses: []openAPIResponse{},
 		Config:                 defaultOpenAPIConfig,
 	}
+	openAPI.generator = openAPI.newGenerator(nil)
+	return openAPI
 }
 
 // OpenAPI holds the OpenAPI OpenAPIDescription (OAD) and OpenAPI capabilities.
@@ -37,19 +33,13 @@ type OpenAPI struct {
 	Config                 OpenAPIConfig
 }
 
-func (openAPI *OpenAPI) Description() *openapi3.T {
-	return openAPI.description
-}
-
-func (openAPI *OpenAPI) Generator() *openapi3gen.Generator {
-	return openAPI.generator
-}
-
-// Sets the openapi generator with a custom schema customizer function.
-func (openAPI *OpenAPI) SetGeneratorSchemaCustomizer(sc openapi3gen.SchemaCustomizerFn, options ...openapi3gen.Option) {
-	// Create a function with the default schema customizer, and one with the provided, thereby merging the two.
+// newGenerator creates a schema generator whose customizer chain runs
+// Fuego's default customizations (config-aware), then any user-provided
+// customizer. The config is read at generation time, so engine options
+// applied after NewOpenAPI are honored.
+func (openAPI *OpenAPI) newGenerator(sc openapi3gen.SchemaCustomizerFn, options ...openapi3gen.Option) *openapi3gen.Generator {
 	customizerFn := func(name string, t reflect.Type, tag reflect.StructTag, schema *openapi3.Schema) error {
-		if err := SchemaCustomizer(name, t, tag, schema); err != nil {
+		if err := schemaCustomizerWithConfig(name, t, tag, schema, openAPI.Config); err != nil {
 			return err
 		}
 		if sc == nil {
@@ -64,7 +54,20 @@ func (openAPI *OpenAPI) SetGeneratorSchemaCustomizer(sc openapi3gen.SchemaCustom
 	}
 	generatorOptions = append(generatorOptions, options...)
 	generatorOptions = append(generatorOptions, openapi3gen.SchemaCustomizer(customizerFn))
-	openAPI.generator = openapi3gen.NewGenerator(generatorOptions...)
+	return openapi3gen.NewGenerator(generatorOptions...)
+}
+
+func (openAPI *OpenAPI) Description() *openapi3.T {
+	return openAPI.description
+}
+
+func (openAPI *OpenAPI) Generator() *openapi3gen.Generator {
+	return openAPI.generator
+}
+
+// Sets the openapi generator with a custom schema customizer function.
+func (openAPI *OpenAPI) SetGeneratorSchemaCustomizer(sc openapi3gen.SchemaCustomizerFn, options ...openapi3gen.Option) {
+	openAPI.generator = openAPI.newGenerator(sc, options...)
 }
 
 func (openAPI *OpenAPI) mergeInfo(info *openapi3.Info) {
@@ -234,8 +237,11 @@ func RegisterOpenAPIOperation[T, B, P any](openapi *OpenAPI, route Route[T, B, P
 		responseDefault = route.Operation.Responses.Value(defaultStatusCode)
 	}
 
-	// Automatically add non-declared Content for 200 (or other) Response
-	if responseDefault.Value.Content == nil {
+	// Automatically add non-declared Content for 200 (or other) Response.
+	// When SkipBodylessStatusContent is set, statuses that cannot carry a
+	// body (1xx, 204, 304) are skipped, matching runtime behavior.
+	if responseDefault.Value.Content == nil &&
+		(!openapi.Config.SkipBodylessStatusContent || bodyAllowedForStatus(route.DefaultStatusCode)) {
 		responseSchema := SchemaTagFromType(openapi, *new(T))
 		content := openapi3.NewContentWithSchemaRef(&responseSchema.SchemaRef, route.ResponseContentTypes)
 		responseDefault.Value.WithContent(content)
