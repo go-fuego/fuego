@@ -1,6 +1,10 @@
 package fuego
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/getkin/kin-openapi/openapi3"
+)
 
 type ValidableCtx interface {
 	ParamReader
@@ -8,7 +12,8 @@ type ValidableCtx interface {
 }
 
 // ValidateParams checks that required parameters are present and that values
-// match declared enum constraints.
+// match declared enum constraints. For an array query parameter, every item
+// must match.
 func ValidateParams(c ValidableCtx) error {
 	for k, param := range c.GetOpenAPIParams() {
 		value, present := paramValue(c, k, param.Type)
@@ -19,8 +24,18 @@ func ValidateParams(c ValidableCtx) error {
 			continue
 		}
 
-		if len(param.Enum) > 0 && !enumContains(param.Enum, value) {
-			return enumError(k, value, param.Enum)
+		if len(param.Enum) == 0 {
+			continue
+		}
+
+		values := []string{value}
+		if param.Type == QueryParamType && param.GoType == openapi3.TypeArray {
+			values = c.QueryParamArr(k)
+		}
+		for _, v := range values {
+			if !enumContains(param.Enum, v) {
+				return enumError(k, v, param.Enum)
+			}
 		}
 	}
 

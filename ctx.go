@@ -42,6 +42,7 @@ type ParamReader interface {
 	HasHeader(key string) bool
 	HasCookie(key string) bool
 	QueryParam(name string) string
+	QueryParamArr(name string) []string
 	Header(key string) string
 	Cookie(name string) (*http.Cookie, error)
 }
@@ -83,7 +84,6 @@ type Context[B, P any] interface {
 	PathParamInt(name string) int
 	PathParamIntErr(name string) (int, error)
 
-	QueryParamArr(name string) []string
 	QueryParamInt(name string) int // If the query parameter is not provided or is not an int, it returns the default given value. Use [Ctx.QueryParamIntErr] if you want to know if the query parameter is erroneous.
 	QueryParamIntErr(name string) (int, error)
 	QueryParamBool(name string) bool // If the query parameter is not provided or is not a bool, it returns the default given value. Use [Ctx.QueryParamBoolErr] if you want to know if the query parameter is erroneous.
