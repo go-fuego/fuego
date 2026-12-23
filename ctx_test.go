@@ -293,6 +293,26 @@ func TestContext_Body(t *testing.T) {
 		require.Equal(t, 30, body.Age)
 	})
 
+	t.Run("returns the same error when reading an invalid body twice", func(t *testing.T) {
+		type testStruct struct {
+			Name string `json:"name" validate:"required"`
+			Age  int    `json:"age"`
+		}
+
+		for _, reqBody := range []string{`{"age":30}`, `{"name":`, `{"name":"John","age":"thirty"}`} {
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest("GET", "http://example.com/foo", strings.NewReader(reqBody))
+
+			c := NewNetHTTPContext[testStruct, any](BaseRoute{}, w, r, readOptions{})
+
+			_, err := c.Body()
+			require.Error(t, err)
+
+			_, errAgain := c.Body()
+			require.Equal(t, err, errAgain)
+		}
+	})
+
 	t.Run("can read and validate valid JSON body", func(t *testing.T) {
 		type testStruct struct {
 			Name string `json:"name" validate:"required,min=3,max=10"`

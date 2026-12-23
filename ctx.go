@@ -164,7 +164,8 @@ type netHttpContext[Body, Params any] struct {
 
 	fs fs.FS
 
-	body *Body // Cache the body in request context, because it is not possible to read an HTTP request body multiple times.
+	body    *Body // Cache the body in request context, because it is not possible to read an HTTP request body multiple times.
+	bodyErr error // Error from reading or validating the cached body.
 
 	Req       *http.Request
 	templates *template.Template
@@ -358,16 +359,16 @@ func (c *netHttpContext[B, P]) MustBody() B {
 
 // Body returns the body of the request.
 // If (*B) implements [InTransformer], it will be transformed after deserialization.
-// It caches the result, so it can be called multiple times.
+// It caches the result, including the error, so it can be called multiple times.
 // The reason the body is cached is that it is impossible to read an HTTP request body multiple times, not because of performance.
 // For decoding, it uses the Content-Type header. If it is not set, defaults to application/json.
 func (c *netHttpContext[B, P]) Body() (B, error) {
 	if c.body != nil {
-		return *c.body, nil
+		return *c.body, c.bodyErr
 	}
 
 	body, err := body(*c)
-	c.body = &body
+	c.body, c.bodyErr = &body, err
 	return body, err
 }
 
