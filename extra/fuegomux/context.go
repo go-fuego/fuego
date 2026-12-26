@@ -27,12 +27,15 @@ var (
 )
 
 // Body reads and validates the request body based on the Content-Type header.
-// Supported content types: JSON (default), XML, YAML, URL-encoded forms,
+// Supported content types: JSON (default), XML, YAML, URL-encoded and multipart forms,
 // plain text (B must be ~string), and octet-stream (B must be []byte).
 // Unknown-field rejection is controlled by [fuego.ReadOptions].DisallowUnknownFields
 // (default: true).
 func (c muxContext[B, P]) Body() (B, error) {
-	switch c.req.Header.Get("Content-Type") {
+	// The parameters, such as charset or boundary, do not change how the body is read.
+	contentType, _, _ := strings.Cut(c.req.Header.Get("Content-Type"), ";")
+
+	switch strings.ToLower(strings.TrimSpace(contentType)) {
 	case "text/plain":
 		s, err := fuego.ReadString[string](c.req.Context(), c.req.Body)
 		if err != nil {
@@ -52,7 +55,7 @@ func (c muxContext[B, P]) Body() (B, error) {
 		return fuego.ReadURLEncoded[B](c.req)
 	case "application/xml":
 		return fuego.ReadXML[B](c.req.Context(), c.req.Body)
-	case "application/x-yaml", "text/yaml; charset=utf-8", "application/yaml":
+	case "application/x-yaml", "text/yaml", "application/yaml":
 		return fuego.ReadYAML[B](c.req.Context(), c.req.Body)
 	case "application/octet-stream":
 		bytes, err := io.ReadAll(c.req.Body)
