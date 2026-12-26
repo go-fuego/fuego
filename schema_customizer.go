@@ -94,6 +94,15 @@ func parseValidate(tag reflect.StructTag, schema *openapi3.Schema) {
 // - Are slices, maps, or pointers setting nullable to true
 // - Have the `required` validation tag setting nullable to true and required
 func determineFieldConstraints(t reflect.Type, schema *openapi3.Schema) {
+	determineFieldConstraintsWithOptions(t, schema, false)
+}
+
+// determineFieldConstraintsWithOptions is determineFieldConstraints with
+// opt-in corrections. When fixRawMessage is true, fields whose generated
+// schema has no type constraint (e.g. json.RawMessage, which kin-openapi
+// intentionally leaves untyped to mean "any JSON value") are not narrowed
+// to ["null"] by the nullability pass.
+func determineFieldConstraintsWithOptions(t reflect.Type, schema *openapi3.Schema, fixRawMessage bool) {
 	if t.Kind() != reflect.Struct {
 		return
 	}
@@ -105,7 +114,7 @@ func determineFieldConstraints(t reflect.Type, schema *openapi3.Schema) {
 				ft = ft.Elem()
 			}
 			if ft.Kind() == reflect.Struct {
-				determineFieldConstraints(ft, schema)
+				determineFieldConstraintsWithOptions(ft, schema, fixRawMessage)
 				continue
 			}
 		}
@@ -140,6 +149,12 @@ func determineFieldConstraints(t reflect.Type, schema *openapi3.Schema) {
 			continue
 		}
 		if isReferenceType(f.Type.Kind()) && !hasRequired {
+			// An empty type means "any value" (e.g. json.RawMessage); it
+			// already includes null, so appending "null" would incorrectly
+			// narrow it to only null.
+			if fixRawMessage && prop.Value.Type.IsEmpty() {
+				continue
+			}
 			if !prop.Value.Type.Includes("null") {
 				types := openapi3.Types(append(prop.Value.Type.Slice(), "null"))
 				prop.Value.Type = &types
@@ -206,6 +221,12 @@ func parseDescription(tag reflect.StructTag, schema *openapi3.Schema) {
 //   - max=100 => max=100 (for integers)
 //   - max=100 => maxLength=100 (for strings)
 func SchemaCustomizer(name string, t reflect.Type, tag reflect.StructTag, schema *openapi3.Schema) error {
+	return schemaCustomizerWithConfig(name, t, tag, schema, defaultOpenAPIConfig)
+}
+
+// schemaCustomizerWithConfig is SchemaCustomizer with access to the OpenAPI
+// configuration, enabling opt-in corrections such as FixRawMessageSchema.
+func schemaCustomizerWithConfig(name string, t reflect.Type, tag reflect.StructTag, schema *openapi3.Schema, config OpenAPIConfig) error {
 	// Example
 	parseExample(tag, schema)
 
@@ -216,7 +237,7 @@ func SchemaCustomizer(name string, t reflect.Type, tag reflect.StructTag, schema
 	parseDescription(tag, schema)
 
 	// After we are done parsing tags, get the required tags
-	determineFieldConstraints(t, schema)
+	determineFieldConstraintsWithOptions(t, schema, config.FixRawMessageSchema)
 
 	return nil
 }

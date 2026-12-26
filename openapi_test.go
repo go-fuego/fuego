@@ -2,6 +2,7 @@ package fuego
 
 import (
 	"bytes"
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -903,4 +904,252 @@ func Test_transformTypeName(t *testing.T) {
 			assert.Equal(t, tt.expected, result)
 		})
 	}
+}
+
+func TestFixRawMessageSchema(t *testing.T) {
+	type Holder struct {
+		Bot   json.RawMessage `json:"bot"`
+		Setup json.RawMessage `json:"setup,omitempty"`
+		Name  string          `json:"name"`
+		Tags  []string        `json:"tags"`
+	}
+
+	newServer := func(t *testing.T, fix bool) *Server {
+		t.Helper()
+		return NewServer(WithEngineOptions(
+			WithOpenAPIConfig(OpenAPIConfig{
+				DisableLocalSave:    true,
+				DisableMessages:     true,
+				FixRawMessageSchema: fix,
+			}),
+		))
+	}
+
+	t.Run("default: RawMessage fields emit type null", func(t *testing.T) {
+		s := newServer(t, false)
+		Get(s, "/holder", func(ContextNoBody) (Holder, error) {
+			return Holder{}, nil
+		})
+		spec := s.OutputOpenAPISpec()
+		schema := spec.Components.Schemas["Holder"].Value
+		require.NotNil(t, schema)
+
+		bot := schema.Properties["bot"].Value
+		assert.Equal(t, &openapi3.Types{"null"}, bot.Type,
+			"default preserves backward-compatible (incorrect) output")
+
+		setup := schema.Properties["setup"].Value
+		assert.Equal(t, &openapi3.Types{"null"}, setup.Type)
+	})
+
+	t.Run("FixRawMessageSchema: RawMessage fields emit no type constraint", func(t *testing.T) {
+		s := newServer(t, true)
+		Get(s, "/holder", func(ContextNoBody) (Holder, error) {
+			return Holder{}, nil
+		})
+		spec := s.OutputOpenAPISpec()
+		schema := spec.Components.Schemas["Holder"].Value
+		require.NotNil(t, schema)
+
+		bot := schema.Properties["bot"].Value
+		assert.True(t, bot.Type.IsEmpty(),
+			"RawMessage must accept any JSON value, not just null")
+
+		setup := schema.Properties["setup"].Value
+		assert.True(t, setup.Type.IsEmpty(),
+			"RawMessage with omitempty must also accept any JSON value")
+	})
+
+	t.Run("FixRawMessageSchema: typed slices still get null added", func(t *testing.T) {
+		s := newServer(t, true)
+		Get(s, "/holder", func(ContextNoBody) (Holder, error) {
+			return Holder{}, nil
+		})
+		spec := s.OutputOpenAPISpec()
+		schema := spec.Components.Schemas["Holder"].Value
+		require.NotNil(t, schema)
+
+		tags := schema.Properties["tags"].Value
+		assert.True(t, tags.Type.Includes(openapi3.TypeArray))
+		assert.True(t, tags.Type.Includes("null"),
+			"typed slices must still allow null for nil slice values")
+	})
+
+	t.Run("FixRawMessageSchema: string fields unaffected", func(t *testing.T) {
+		s := newServer(t, true)
+		Get(s, "/holder", func(ContextNoBody) (Holder, error) {
+			return Holder{}, nil
+		})
+		spec := s.OutputOpenAPISpec()
+		schema := spec.Components.Schemas["Holder"].Value
+		require.NotNil(t, schema)
+
+		name := schema.Properties["name"].Value
+		assert.True(t, name.Type.Is(openapi3.TypeString))
+		assert.False(t, name.Type.Includes("null"))
+	})
+
+	t.Run("FixRawMessageSchema: works with WithOpenAPIGeneratorSchemaCustomizer", func(t *testing.T) {
+		customCalled := false
+		customParser := func(name string, ty reflect.Type, tag reflect.StructTag, schema *openapi3.Schema) error {
+			customCalled = true
+			return nil
+		}
+
+		// Config before customizer
+		s1 := NewServer(WithEngineOptions(
+			WithOpenAPIConfig(OpenAPIConfig{
+				DisableLocalSave:    true,
+				DisableMessages:     true,
+				FixRawMessageSchema: true,
+			}),
+			WithOpenAPIGeneratorSchemaCustomizer(customParser),
+		))
+		Get(s1, "/h", func(ContextNoBody) (Holder, error) { return Holder{}, nil })
+		spec1 := s1.OutputOpenAPISpec()
+		schema1 := spec1.Components.Schemas["Holder"].Value
+		require.NotNil(t, schema1)
+		assert.True(t, schema1.Properties["bot"].Value.Type.IsEmpty(),
+			"FixRawMessageSchema must work when customizer is set after config")
+		assert.True(t, customCalled, "custom customizer must still be called")
+
+		// Customizer before config
+		customCalled = false
+		s2 := NewServer(WithEngineOptions(
+			WithOpenAPIGeneratorSchemaCustomizer(customParser),
+			WithOpenAPIConfig(OpenAPIConfig{
+				DisableLocalSave:    true,
+				DisableMessages:     true,
+				FixRawMessageSchema: true,
+			}),
+		))
+		Get(s2, "/h", func(ContextNoBody) (Holder, error) { return Holder{}, nil })
+		spec2 := s2.OutputOpenAPISpec()
+		schema2 := spec2.Components.Schemas["Holder"].Value
+		require.NotNil(t, schema2)
+		assert.True(t, schema2.Properties["bot"].Value.Type.IsEmpty(),
+			"FixRawMessageSchema must work when customizer is set before config")
+		assert.True(t, customCalled, "custom customizer must still be called")
+	})
+}
+
+func TestSkipBodylessStatusContent(t *testing.T) {
+	newServer := func(t *testing.T, skip bool) *Server {
+		t.Helper()
+		return NewServer(WithEngineOptions(
+			WithOpenAPIConfig(OpenAPIConfig{
+				DisableLocalSave:          true,
+				DisableMessages:           true,
+				SkipBodylessStatusContent: skip,
+			}),
+		))
+	}
+
+	getResponse := func(t *testing.T, s *Server, path, status string) *openapi3.Response {
+		t.Helper()
+		spec := s.OutputOpenAPISpec()
+		pathItem := spec.Paths.Value(path)
+		require.NotNil(t, pathItem, "path %s not found", path)
+		op := pathItem.GetOperation(http.MethodGet)
+		require.NotNil(t, op, "GET operation not found for %s", path)
+		resp := op.Responses.Value(status)
+		require.NotNil(t, resp, "response %s not found for %s", status, path)
+		return resp.Value
+	}
+
+	t.Run("default: 204 response includes content", func(t *testing.T) {
+		s := newServer(t, false)
+		Get(s, "/thing", func(ContextNoBody) (any, error) {
+			return nil, nil
+		}, OptionDefaultStatusCode(http.StatusNoContent))
+
+		resp := getResponse(t, s, "/thing", "204")
+		assert.NotNil(t, resp.Content,
+			"default preserves backward-compatible output with content")
+		assert.Contains(t, resp.Content, "application/json")
+	})
+
+	t.Run("SkipBodylessStatusContent: 204 response omits content", func(t *testing.T) {
+		s := newServer(t, true)
+		Get(s, "/thing", func(ContextNoBody) (any, error) {
+			return nil, nil
+		}, OptionDefaultStatusCode(http.StatusNoContent))
+
+		resp := getResponse(t, s, "/thing", "204")
+		assert.Nil(t, resp.Content,
+			"204 No Content must not have content per RFC 9110")
+	})
+
+	t.Run("SkipBodylessStatusContent: 304 response omits content", func(t *testing.T) {
+		s := newServer(t, true)
+		Get(s, "/cached", func(ContextNoBody) (string, error) {
+			return "", nil
+		}, OptionDefaultStatusCode(http.StatusNotModified))
+
+		resp := getResponse(t, s, "/cached", "304")
+		assert.Nil(t, resp.Content,
+			"304 Not Modified must not have content per RFC 9110")
+	})
+
+	t.Run("SkipBodylessStatusContent: 200 response keeps content", func(t *testing.T) {
+		s := newServer(t, true)
+		Get(s, "/thing", func(ContextNoBody) (string, error) {
+			return "ok", nil
+		})
+
+		resp := getResponse(t, s, "/thing", "200")
+		assert.NotNil(t, resp.Content, "200 OK must keep its content")
+		assert.Contains(t, resp.Content, "application/json")
+	})
+
+	t.Run("SkipBodylessStatusContent: 201 response keeps content", func(t *testing.T) {
+		s := newServer(t, true)
+		Post(s, "/thing", func(ContextNoBody) (string, error) {
+			return "created", nil
+		}, OptionDefaultStatusCode(http.StatusCreated))
+
+		spec := s.OutputOpenAPISpec()
+		pathItem := spec.Paths.Value("/thing")
+		require.NotNil(t, pathItem)
+		op := pathItem.GetOperation(http.MethodPost)
+		require.NotNil(t, op)
+		resp := op.Responses.Value("201")
+		require.NotNil(t, resp)
+		assert.NotNil(t, resp.Value.Content, "201 Created must keep its content")
+	})
+
+	t.Run("SkipBodylessStatusContent: 1xx response omits content", func(t *testing.T) {
+		s := newServer(t, true)
+		Get(s, "/early", func(ContextNoBody) (any, error) {
+			return nil, nil
+		}, OptionDefaultStatusCode(103))
+
+		resp := getResponse(t, s, "/early", "103")
+		assert.Nil(t, resp.Content,
+			"1xx informational responses must not have content per RFC 9110")
+	})
+
+	t.Run("SkipBodylessStatusContent: default false does not change 200", func(t *testing.T) {
+		s := newServer(t, false)
+		Get(s, "/thing", func(ContextNoBody) (string, error) {
+			return "ok", nil
+		})
+
+		resp := getResponse(t, s, "/thing", "200")
+		assert.NotNil(t, resp.Content)
+	})
+
+	t.Run("SkipBodylessStatusContent: explicitly declared 204 keeps its content", func(t *testing.T) {
+		s := newServer(t, true)
+		Get(s, "/thing", func(ContextNoBody) (any, error) {
+			return nil, nil
+		},
+			OptionDefaultStatusCode(http.StatusNoContent),
+			OptionAddResponse(http.StatusNoContent, "No Content", Response{Type: struct{}{}}),
+		)
+
+		resp := getResponse(t, s, "/thing", "204")
+		assert.NotNil(t, resp.Content,
+			"explicitly declared responses must keep their content even with the flag on")
+	})
 }
