@@ -456,16 +456,27 @@ func (c *netHttpContext[B, P]) Params() (P, error) {
 					}
 				}
 
-				sliceType := field.Type.Elem()
-				slice := reflect.MakeSlice(field.Type, len(paramValues), len(paramValues))
+				elementType := field.Type.Elem()
+				var values reflect.Value
+				if field.Type.Kind() == reflect.Slice {
+					values = reflect.MakeSlice(field.Type, len(paramValues), len(paramValues))
+				} else {
+					if len(paramValues) > field.Type.Len() {
+						return *p, fmt.Errorf(
+							"too many values for query parameter %s: got %d, maximum is %d",
+							tag, len(paramValues), field.Type.Len(),
+						)
+					}
+					values = reflect.New(field.Type).Elem()
+				}
 
 				for j, paramValue := range paramValues {
 					trimmed := strings.TrimSpace(paramValue)
-					if err := setParamValue(slice.Index(j), trimmed, sliceType.Kind()); err != nil {
+					if err := setParamValue(values.Index(j), trimmed, elementType.Kind()); err != nil {
 						return *p, err
 					}
 				}
-				fieldValue.Set(slice)
+				fieldValue.Set(values)
 			default:
 				// Handle single value
 				paramValue := c.QueryParam(tag)
