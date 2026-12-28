@@ -117,3 +117,32 @@ func TestParam(t *testing.T) {
 		})
 	})
 }
+
+type fixedArrayParams struct {
+	IDs [2]int `query:"id"`
+}
+
+func TestParamsWithFixedArray(t *testing.T) {
+	s := fuego.NewServer()
+	fuego.Get(s, "/test", func(c fuego.Context[any, fixedArrayParams]) ([2]int, error) {
+		params, err := c.Params()
+		return params.IDs, err
+	})
+
+	t.Run("values", func(t *testing.T) {
+		r := httptest.NewRequest(http.MethodGet, "/test?id=1&id=2", nil)
+		w := httptest.NewRecorder()
+		s.Mux.ServeHTTP(w, r)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		require.JSONEq(t, "[1,2]", w.Body.String())
+	})
+
+	t.Run("too many values", func(t *testing.T) {
+		r := httptest.NewRequest(http.MethodGet, "/test?id=1&id=2&id=3", nil)
+		w := httptest.NewRecorder()
+		s.Mux.ServeHTTP(w, r)
+
+		require.NotEqual(t, http.StatusOK, w.Code)
+	})
+}
