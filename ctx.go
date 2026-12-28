@@ -386,6 +386,17 @@ func bitSize(kind reflect.Kind) int {
 	return 64
 }
 
+// newParamValues returns a slice or an array of the given type with room for count values.
+func newParamValues(t reflect.Type, count int) (reflect.Value, error) {
+	if t.Kind() == reflect.Slice {
+		return reflect.MakeSlice(t, count, count), nil
+	}
+	if count > t.Len() {
+		return reflect.Value{}, fmt.Errorf("too many values: got %d, maximum is %d", count, t.Len())
+	}
+	return reflect.New(t).Elem(), nil
+}
+
 // setParamValue sets a value to a reflect.Value based on its kind
 func setParamValue(value reflect.Value, paramValue string, kind reflect.Kind) error {
 	switch kind {
@@ -456,23 +467,14 @@ func (c *netHttpContext[B, P]) Params() (P, error) {
 					}
 				}
 
-				elementType := field.Type.Elem()
-				var values reflect.Value
-				if field.Type.Kind() == reflect.Slice {
-					values = reflect.MakeSlice(field.Type, len(paramValues), len(paramValues))
-				} else {
-					if len(paramValues) > field.Type.Len() {
-						return *p, fmt.Errorf(
-							"too many values for query parameter %s: got %d, maximum is %d",
-							tag, len(paramValues), field.Type.Len(),
-						)
-					}
-					values = reflect.New(field.Type).Elem()
+				values, err := newParamValues(field.Type, len(paramValues))
+				if err != nil {
+					return *p, fmt.Errorf("query parameter %s: %w", tag, err)
 				}
 
 				for j, paramValue := range paramValues {
 					trimmed := strings.TrimSpace(paramValue)
-					if err := setParamValue(values.Index(j), trimmed, elementType.Kind()); err != nil {
+					if err := setParamValue(values.Index(j), trimmed, field.Type.Elem().Kind()); err != nil {
 						return *p, err
 					}
 				}
