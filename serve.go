@@ -200,6 +200,17 @@ func Flow[B, T, P any](e *Engine, ctx ContextFlowable[B, P], controller func(c C
 		return
 	}
 
+	// TRANSFORM OUT
+	timeTransformOut := time.Now()
+	ans, err = transformOut(ctx.Context(), ans)
+	if err != nil {
+		setFlowHeader(e, ctx, "Trailer", "Server-Timing")
+		err = e.ErrorHandler(ctx, err)
+		ctx.SerializeError(err)
+		return
+	}
+	timeAfterTransformOut := time.Now()
+
 	// The Content-Type header must be set before the status code is written,
 	// as writing the status code freezes the headers.
 	if negotiator, ok := ctx.(contentNegotiator); ok {
@@ -211,16 +222,6 @@ func Flow[B, T, P any](e *Engine, ctx ContextFlowable[B, P], controller func(c C
 	ctx.SetDefaultStatusCode()
 
 	setFlowHeader(e, ctx, "Trailer", "Server-Timing")
-
-	// TRANSFORM OUT
-	timeTransformOut := time.Now()
-	ans, err = transformOut(ctx.Context(), ans)
-	if err != nil {
-		err = e.ErrorHandler(ctx, err)
-		ctx.SerializeError(err)
-		return
-	}
-	timeAfterTransformOut := time.Now()
 	setFlowHeader(e, ctx, "Server-Timing", Timing{"transformOut", "transformOut", timeAfterTransformOut.Sub(timeTransformOut)}.String())
 
 	// SERIALIZATION
