@@ -76,6 +76,14 @@ func (t *testOutTransformer) OutTransform(ctx context.Context) error {
 	return nil
 }
 
+type testOutTransformerWithError struct {
+	Name string `json:"name"`
+}
+
+func (t *testOutTransformerWithError) OutTransform(ctx context.Context) error {
+	return zeroValueErr{}
+}
+
 type testOutTransformerOnNotReceiver struct {
 	Name     string `json:"name"`
 	Password string `json:"ans"`
@@ -342,6 +350,48 @@ func TestDefaultStatusCodeKeepsHandlerContentType(t *testing.T) {
 
 	require.Equal(t, http.StatusCreated, res.StatusCode)
 	require.Equal(t, "application/vnd.custom", res.Header.Get("Content-Type"))
+}
+
+func TestDefaultStatusCodeDoesNotHideTransformError(t *testing.T) {
+	s := NewServer(WithoutStartupMessages())
+	Post(s, "/created", func(c ContextNoBody) (testOutTransformerWithError, error) {
+		return testOutTransformerWithError{Name: "John"}, nil
+	}, OptionDefaultStatusCode(http.StatusCreated))
+
+	server := httptest.NewServer(s.Mux)
+	t.Cleanup(server.Close)
+
+	res, err := http.Post(server.URL+"/created", "application/json", nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = res.Body.Close() })
+
+	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
+	require.Equal(t, "application/problem+json", res.Header.Get("Content-Type"))
+}
+
+func TestDefaultStatusCodeSuccessKeepsResponseShape(t *testing.T) {
+	s := NewServer(WithoutStartupMessages())
+	Post(s, "/created", testController, OptionDefaultStatusCode(http.StatusCreated))
+
+	server := httptest.NewServer(s.Mux)
+	t.Cleanup(server.Close)
+
+	res, err := http.Post(server.URL+"/created", "application/json", nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = res.Body.Close() })
+
+	body, err := io.ReadAll(res.Body)
+	require.NoError(t, err)
+
+	require.Equal(t, http.StatusCreated, res.StatusCode)
+	require.Equal(t, "application/json", res.Header.Get("Content-Type"))
+	require.Equal(t, fmt.Sprint(len(body)), res.Header.Get("Content-Length"))
+	require.Empty(t, res.Trailer)
+
+	timing := res.Header.Values("Server-Timing")
+	require.Len(t, timing, 1)
+	require.True(t, strings.HasPrefix(timing[0], "controller;"), "Server-Timing: %q", timing[0])
+	require.NotContains(t, timing[0], "transformOut")
 }
 
 func TestDefaultStatusCodeNoContentHasNoContentType(t *testing.T) {
