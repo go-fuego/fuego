@@ -431,18 +431,23 @@ type SchemaTag struct {
 
 func SchemaTagFromType(openapi *OpenAPI, v any) SchemaTag {
 	if v == nil {
-		// ensure we add unknown-interface to our schemas
-		schema := openapi.getOrCreateSchema("unknown-interface", struct{}{})
-		return SchemaTag{
-			Name: "unknown-interface",
-			SchemaRef: openapi3.SchemaRef{
-				Ref:   "#/components/schemas/unknown-interface",
-				Value: schema,
-			},
-		}
+		return unknownInterfaceTag(openapi)
 	}
 
 	return dive(openapi, reflect.TypeOf(v), SchemaTag{}, 5)
+}
+
+// unknownInterfaceTag returns the schema of a value that can be anything,
+// and ensures that it is part of our schemas.
+func unknownInterfaceTag(openapi *OpenAPI) SchemaTag {
+	schema := openapi.getOrCreateSchema("unknown-interface", struct{}{})
+	return SchemaTag{
+		Name: "unknown-interface",
+		SchemaRef: openapi3.SchemaRef{
+			Ref:   "#/components/schemas/unknown-interface",
+			Value: schema,
+		},
+	}
 }
 
 // dive returns a schemaTag which includes the generated openapi3.SchemaRef and
@@ -460,6 +465,11 @@ func dive(openapi *OpenAPI, t reflect.Type, tag SchemaTag, maxDepth int) SchemaT
 				Ref: "#/components/schemas/default",
 			},
 		}
+	}
+
+	// any has no name of its own, so it cannot be the key of a schema
+	if t.Kind() == reflect.Interface && t.Name() == "" {
+		return unknownInterfaceTag(openapi)
 	}
 
 	switch t.Kind() {
