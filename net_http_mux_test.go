@@ -228,7 +228,7 @@ func TestHandle(t *testing.T) {
 	Handle(s, "/test", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("test successful"))
-	}))
+	}), OptionMiddleware(orderMiddleware("Handle")))
 
 	r := httptest.NewRequest(http.MethodGet, "/test", nil)
 
@@ -238,6 +238,31 @@ func TestHandle(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "test successful", w.Body.String())
+	require.Equal(t, []string{"Handle"}, r.Header["X-Test-Order"])
+
+	t.Run("group options", func(t *testing.T) {
+		s := NewServer()
+		Use(s, orderMiddleware("server"))
+		group := Group(s, "/api", OptionMiddleware(orderMiddleware("group")))
+		Handle(group, "/test", http.NotFoundHandler(), OptionMiddleware(orderMiddleware("route")))
+
+		r := httptest.NewRequest(http.MethodGet, "/api/test", nil)
+		s.Mux.ServeHTTP(httptest.NewRecorder(), r)
+
+		require.Equal(t, []string{"server", "group", "route"}, r.Header["X-Test-Order"])
+	})
+
+	t.Run("keeps a subtree with WithStripTrailingSlash", func(t *testing.T) {
+		s := NewServer(WithStripTrailingSlash())
+		Handle(s, "/static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+		}))
+
+		w := httptest.NewRecorder()
+		s.Mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/static/app.css", nil))
+
+		require.Equal(t, http.StatusOK, w.Code)
+	})
 }
 
 func TestAllStd(t *testing.T) {
