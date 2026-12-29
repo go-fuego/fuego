@@ -109,12 +109,18 @@ func Use(s *Server, middlewares ...func(http.Handler) http.Handler) {
 // Handle registers a standard HTTP handler into the default mux.
 // Use this function if you want to use a standard HTTP handler instead of a Fuego controller.
 func Handle(s *Server, path string, controller http.Handler, options ...RouteOption) *Route[any, any, any] {
-	return Register(s, Route[any, any, any]{
-		BaseRoute: BaseRoute{
-			Path:     path,
-			FullName: FuncName(controller),
-		},
-	}, controller)
+	route := NewRoute[any, any, any]("", path, controller, s.Engine, slices.Concat(s.routeOptions, options)...)
+
+	// A path that ends in a slash serves everything below it, so WithStripTrailingSlash must not change it.
+	if strings.HasSuffix(path, "/") && !strings.HasSuffix(route.Path, "/") {
+		route.Path += "/"
+	}
+
+	return Registers(s.Engine, netHttpRouteRegisterer[any, any, any]{
+		s:          s,
+		route:      route,
+		controller: controller,
+	})
 }
 
 func AllStd(s *Server, path string, controller func(http.ResponseWriter, *http.Request), options ...RouteOption) *Route[any, any, any] {
