@@ -231,6 +231,12 @@ func TestInTransformStringWithError(t *testing.T) {
 	})
 }
 
+func readForm[B any](form string) (B, error) {
+	r := httptest.NewRequest("POST", "/", strings.NewReader(form))
+	r.Header.Add("Content-Type", "application/x-www-form-urlencoded")
+	return ReadURLEncoded[B](r)
+}
+
 func TestReadURLEncoded(t *testing.T) {
 	t.Run("read urlencoded", func(t *testing.T) {
 		input := strings.NewReader(`A=a&B=1&C=true`)
@@ -248,6 +254,99 @@ func TestReadURLEncoded(t *testing.T) {
 		res, err := ReadURLEncoded[BodyTest](r)
 		require.Error(t, err)
 		require.Equal(t, BodyTest{A: "a", B: 0, C: true}, res)
+	})
+
+	t.Run("read urlencoded with JSON field names", func(t *testing.T) {
+		type formInput struct {
+			DisplayName string `json:"display_name,omitempty"`
+			Count       int    `json:"count"`
+		}
+		res, err := readForm[formInput](`display_name=hello&count=7`)
+		require.NoError(t, err)
+		require.Equal(t, formInput{DisplayName: "hello", Count: 7}, res)
+	})
+
+	t.Run("schema tag wins over JSON tag", func(t *testing.T) {
+		type formInput struct {
+			Name string `json:"display_name" schema:"user_name"`
+		}
+		res, err := readForm[formInput](`user_name=alice`)
+		require.NoError(t, err)
+		require.Equal(t, formInput{Name: "alice"}, res)
+
+		_, err = readForm[formInput](`display_name=alice`)
+		require.ErrorContains(t, err, `schema: invalid path "display_name"`)
+	})
+
+	t.Run("schema alias of another field wins", func(t *testing.T) {
+		type formInput struct {
+			UserName string `json:"user_name"`
+			Account  string `schema:"user_name"`
+		}
+		res, err := readForm[formInput](`user_name=alice`)
+		require.NoError(t, err)
+		require.Equal(t, formInput{Account: "alice"}, res)
+	})
+
+	t.Run("schema alias like the Go name of another field", func(t *testing.T) {
+		type formInput struct {
+			UserName    string `schema:"displayname"`
+			DisplayName string `json:"display_name"`
+		}
+		_, err := readForm[formInput](`display_name=alice`)
+		require.ErrorContains(t, err, `schema: invalid path "display_name"`)
+	})
+
+	t.Run("json dash does not remove the Go field name", func(t *testing.T) {
+		type formInput struct {
+			Secret string `json:"-"`
+		}
+		res, err := readForm[formInput](`Secret=keep`)
+		require.NoError(t, err)
+		require.Equal(t, formInput{Secret: "keep"}, res)
+
+		_, err = readForm[formInput](`-=keep`)
+		require.ErrorContains(t, err, `schema: invalid path "-"`)
+	})
+
+	t.Run("read urlencoded with embedded JSON names", func(t *testing.T) {
+		type embeddedFields struct {
+			DisplayName string `json:"display_name"`
+		}
+		type formInput struct {
+			embeddedFields
+		}
+		res, err := readForm[formInput](`display_name=hello`)
+		require.NoError(t, err)
+		require.Equal(t, "hello", res.DisplayName)
+	})
+
+	t.Run("read urlencoded slice values with JSON name", func(t *testing.T) {
+		type formInput struct {
+			Tags []string `json:"tag"`
+		}
+		res, err := readForm[formInput](`tag=a&tag=b`)
+		require.NoError(t, err)
+		require.Equal(t, formInput{Tags: []string{"a", "b"}}, res)
+	})
+
+	t.Run("JSON name already used by another field is not remapped", func(t *testing.T) {
+		type formInput struct {
+			Total string
+			Count string `json:"total"`
+		}
+		res, err := readForm[formInput](`total=existing`)
+		require.NoError(t, err)
+		require.Equal(t, formInput{Total: "existing"}, res)
+	})
+
+	t.Run("Go field name wins when both names are sent", func(t *testing.T) {
+		type formInput struct {
+			DisplayName string `json:"display_name"`
+		}
+		res, err := readForm[formInput](`display_name=json&DisplayName=go`)
+		require.NoError(t, err)
+		require.Equal(t, formInput{DisplayName: "go"}, res)
 	})
 
 	t.Run("read urlencoded with transform error", func(t *testing.T) {
