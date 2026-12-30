@@ -199,9 +199,10 @@ func RegisterOpenAPIOperation[T, B, P any](openapi *OpenAPI, route Route[T, B, P
 
 	// Request Body
 	if route.Operation.RequestBody == nil {
-		bodyTag := SchemaTagFromType(openapi, *new(B))
+		body := any(*new(B))
+		bodyTag := SchemaTagFromType(openapi, body)
 
-		if bodyTag.Name != "unknown-interface" {
+		if body != nil {
 			requestBody := newRequestBody[B](bodyTag, route.RequestContentTypes)
 
 			// add request body to operation
@@ -431,18 +432,18 @@ type SchemaTag struct {
 
 func SchemaTagFromType(openapi *OpenAPI, v any) SchemaTag {
 	if v == nil {
-		return anySchemaTag(openapi, "unknown-interface")
+		return unknownInterfaceTag(openapi)
 	}
 
 	return dive(openapi, reflect.TypeOf(v), SchemaTag{}, 5)
 }
 
-func anySchemaTag(openapi *OpenAPI, name string) SchemaTag {
+func unknownInterfaceTag(openapi *OpenAPI) SchemaTag {
 	return SchemaTag{
-		Name: name,
+		Name: "unknown-interface",
 		SchemaRef: openapi3.SchemaRef{
-			Ref:   "#/components/schemas/" + name,
-			Value: openapi.getOrCreateSchema(name, struct{}{}),
+			Ref:   "#/components/schemas/unknown-interface",
+			Value: openapi.getOrCreateSchema("unknown-interface", struct{}{}),
 		},
 	}
 }
@@ -464,10 +465,10 @@ func dive(openapi *OpenAPI, t reflect.Type, tag SchemaTag, maxDepth int) SchemaT
 		}
 	}
 
-	// any inside another type has no name of its own. It is not unknown-interface,
-	// because a request body with that name is left out.
+	// An unnamed interface (any, interface{}, or an anonymous interface literal)
+	// has no type name to use as a schema key, so it maps to unknown-interface.
 	if t.Kind() == reflect.Interface && t.Name() == "" {
-		return anySchemaTag(openapi, "any")
+		return unknownInterfaceTag(openapi)
 	}
 
 	switch t.Kind() {

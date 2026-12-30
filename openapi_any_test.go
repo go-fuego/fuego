@@ -18,7 +18,7 @@ func TestSchemaOfAny(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tag := SchemaTagFromType(NewOpenAPI(), v)
-			require.Equal(t, "any", tag.Name)
+			require.Equal(t, "unknown-interface", tag.Name)
 		})
 	}
 
@@ -42,9 +42,11 @@ func TestSpecWithAnyIsValid(t *testing.T) {
 func TestRequestBodyWithAnyIsDocumented(t *testing.T) {
 	s := NewServer()
 	route := Post(s, "/body", func(ContextWithBody[map[string]any]) (string, error) { return "", nil })
+	noBody := Post(s, "/no-body", func(ContextNoBody) (string, error) { return "", nil })
 
 	s.OutputOpenAPISpec()
 
 	require.NotNil(t, route.Operation.RequestBody)
+	require.Nil(t, noBody.Operation.RequestBody)
 	require.NoError(t, s.OpenAPI.Description().Validate(context.Background()))
 }
