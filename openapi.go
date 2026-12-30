@@ -431,19 +431,18 @@ type SchemaTag struct {
 
 func SchemaTagFromType(openapi *OpenAPI, v any) SchemaTag {
 	if v == nil {
-		return unknownInterfaceTag(openapi)
+		return anySchemaTag(openapi, "unknown-interface")
 	}
 
 	return dive(openapi, reflect.TypeOf(v), SchemaTag{}, 5)
 }
 
-func unknownInterfaceTag(openapi *OpenAPI) SchemaTag {
-	schema := openapi.getOrCreateSchema("unknown-interface", struct{}{})
+func anySchemaTag(openapi *OpenAPI, name string) SchemaTag {
 	return SchemaTag{
-		Name: "unknown-interface",
+		Name: name,
 		SchemaRef: openapi3.SchemaRef{
-			Ref:   "#/components/schemas/unknown-interface",
-			Value: schema,
+			Ref:   "#/components/schemas/" + name,
+			Value: openapi.getOrCreateSchema(name, struct{}{}),
 		},
 	}
 }
@@ -465,9 +464,10 @@ func dive(openapi *OpenAPI, t reflect.Type, tag SchemaTag, maxDepth int) SchemaT
 		}
 	}
 
-	// any has no name of its own, so it cannot be the key of a schema
+	// any inside another type has no name of its own. It is not unknown-interface,
+	// because a request body with that name is left out.
 	if t.Kind() == reflect.Interface && t.Name() == "" {
-		return unknownInterfaceTag(openapi)
+		return anySchemaTag(openapi, "any")
 	}
 
 	switch t.Kind() {
