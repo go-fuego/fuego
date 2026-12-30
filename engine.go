@@ -79,6 +79,19 @@ type OpenAPIConfig struct {
 	MiddlewareConfig MiddlewareConfig
 	// Info [openapi3.Info] config, nil if blank
 	Info *openapi3.Info
+	// FixRawMessageSchema emits json.RawMessage fields without a type
+	// constraint (accepting any JSON value) instead of the incorrect
+	// "type": "null". kin-openapi intentionally leaves the type empty for
+	// json.RawMessage; the default customizer narrows it to ["null"] when
+	// adding nullability to slice kinds. Default false preserves the
+	// existing output for backward compatibility.
+	FixRawMessageSchema bool
+	// SkipBodylessStatusContent omits content from default responses whose
+	// HTTP status cannot carry a body (1xx, 204, 304), matching the runtime
+	// behavior of bodyAllowedForStatus. Explicitly declared responses (e.g.
+	// via OptionAddResponse) are left untouched. Default false preserves the
+	// existing output for backward compatibility.
+	SkipBodylessStatusContent bool
 }
 
 var (
@@ -156,6 +169,8 @@ func WithOpenAPIConfig(config OpenAPIConfig) EngineOption {
 		e.OpenAPI.Config.DisableSwaggerUI = config.DisableSwaggerUI
 		e.OpenAPI.Config.DisableMessages = config.DisableMessages
 		e.OpenAPI.Config.SwaggerMiddlewares = config.SwaggerMiddlewares
+		e.OpenAPI.Config.FixRawMessageSchema = config.FixRawMessageSchema
+		e.OpenAPI.Config.SkipBodylessStatusContent = config.SkipBodylessStatusContent
 
 		if !validateSpecURL(e.OpenAPI.Config.SpecURL) {
 			slog.Error("Error serving OpenAPI JSON spec. Value of 's.OpenAPIServerConfig.SpecURL' option is not valid", "url", e.OpenAPI.Config.SpecURL)
