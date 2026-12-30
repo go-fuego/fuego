@@ -437,8 +437,6 @@ func SchemaTagFromType(openapi *OpenAPI, v any) SchemaTag {
 	return dive(openapi, reflect.TypeOf(v), SchemaTag{}, 5)
 }
 
-// unknownInterfaceTag returns the schema of a value that can be anything,
-// and ensures that it is part of our schemas.
 func unknownInterfaceTag(openapi *OpenAPI) SchemaTag {
 	schema := openapi.getOrCreateSchema("unknown-interface", struct{}{})
 	return SchemaTag{
