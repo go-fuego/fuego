@@ -421,8 +421,10 @@ func parseAcceptHeader(header http.Header) []string {
 		// ignore quality parameters if they exist
 		index := strings.Index(v, ";")
 		if index > 0 {
-			vals[i] = v[:index]
+			v = v[:index]
 		}
+		// spaces are allowed around the commas
+		vals[i] = strings.TrimSpace(v)
 	}
 	return vals
 }

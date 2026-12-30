@@ -65,6 +65,15 @@ func TestSendNotAcceptable(t *testing.T) {
 	require.Equal(t, http.StatusNotAcceptable, w.Result().StatusCode)
 }
 
+func TestSendAcceptWithSpaces(t *testing.T) {
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.Header.Set("Accept", "text/junk, application/json")
+	err := Send(w, r, response{})
+	require.NoError(t, err)
+	require.Equal(t, "application/json", w.Header().Get("Content-Type"))
+}
+
 func TestRecursiveJSON(t *testing.T) {
 	type rec struct {
 		Rec *rec `json:"rec"`
@@ -597,6 +606,13 @@ func TestParseAcceptHeader(t *testing.T) {
 		header.Set("Accept", "text/html,text/plain")
 		accept := parseAcceptHeader(header)
 		require.Equal(t, []string{"text/html", "text/plain"}, accept)
+	})
+
+	t.Run("spaces around the values", func(t *testing.T) {
+		header := http.Header{}
+		header.Set("Accept", "text/html, application/json ;q=0.9 , */*;q=0.8")
+		accept := parseAcceptHeader(header)
+		require.Equal(t, []string{"text/html", "application/json", "*/*"}, accept)
 	})
 
 	t.Run("can parse string from real browser", func(t *testing.T) {
