@@ -1,6 +1,7 @@
 package fuego
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -9,8 +10,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
+	"net/url"
 	"reflect"
+	"strings"
 
 	"github.com/gorilla/schema"
 	"gopkg.in/yaml.v3"
@@ -154,6 +158,37 @@ func newDecoder() *schema.Decoder {
 	return decoder
 }
 
+// withJSONNames lets a form use the JSON names of the fields, as the OpenAPI document shows them.
+// The names that worked before (`schema` tags and Go field names) keep their meaning.
+func withJSONNames[B any](form url.Values) url.Values {
+	t := reflect.TypeFor[B]()
+	if t.Kind() != reflect.Struct {
+		return form
+	}
+
+	fields := reflect.VisibleFields(t)
+	taken := make(map[string]int, len(fields))
+	for _, f := range fields {
+		name, _, _ := strings.Cut(f.Tag.Get("schema"), ",")
+		taken[strings.ToLower(cmp.Or(name, f.Name))]++
+	}
+
+	out := maps.Clone(form)
+	for _, f := range fields {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		values, sent := out[name]
+		if !sent || !f.IsExported() || name == "" || name == "-" || f.Tag.Get("schema") != "" ||
+			taken[strings.ToLower(name)] > 0 || taken[strings.ToLower(f.Name)] > 1 {
+			continue
+		}
+		delete(out, name)
+		if !form.Has(f.Name) {
+			out[f.Name] = values
+		}
+	}
+	return out
+}
+
 // ReadURLEncoded reads the request body as HTML Form.
 func ReadURLEncoded[B any](r *http.Request) (B, error) {
 	return readURLEncoded[B](r, ReadOptions)
@@ -173,7 +208,7 @@ func readURLEncoded[B any](r *http.Request, options readOptions) (B, error) {
 	decoder := newDecoder()
 	decoder.IgnoreUnknownKeys(!options.DisallowUnknownFields)
 
-	err = decoder.Decode(&body, r.PostForm)
+	err = decoder.Decode(&body, withJSONNames[B](r.PostForm))
 	if err != nil {
 		return body, BadRequestError{
 			Detail: "cannot decode x-www-form-urlencoded request body: " + err.Error(),
