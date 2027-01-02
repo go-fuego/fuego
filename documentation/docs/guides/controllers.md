@@ -56,6 +56,8 @@ curl -X POST http://localhost:9999/ -d '<MyInput><Name>My name</Name></MyInput>'
 # Response: {"name": "My name"}
 ```
 
+The fields of a `multipart/form-data` body are read into the input struct, by the name in the `schema` tag. Its files are available with `c.Request().FormFile("name")` after calling `c.Body()`. A request is limited to 1 MB by default, use `fuego.WithMaxBodySize` to accept larger files.
+
 It will then validate it using the input struct, see [Validation](./validation.md).
 
 ### I don't need request body

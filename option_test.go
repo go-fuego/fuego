@@ -1322,6 +1322,13 @@ func TestWithCustomEndpointSerDes(t *testing.T) {
 			expectedBody: "foo=bar;key1=hello;key2=2",
 		},
 		{
+			name:         "In kv with a charset; out kv",
+			requestBody:  "key1=hello;key2=2",
+			contentType:  "application/vnd.keyvalue; charset=utf-8",
+			accept:       "application/vnd.keyvalue",
+			expectedBody: "foo=bar;key1=hello;key2=2",
+		},
+		{
 			name:         "In kv; out json",
 			requestBody:  "key1=hello;key2=2",
 			contentType:  "application/vnd.keyvalue",

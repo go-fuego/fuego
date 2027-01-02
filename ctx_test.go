@@ -499,6 +499,53 @@ age: 30
 	})
 }
 
+func TestContext_Body_ContentType(t *testing.T) {
+	type person struct {
+		Name string `json:"name" schema:"name" xml:"name" yaml:"name"`
+	}
+
+	for _, tt := range []struct {
+		contentType string
+		body        string
+	}{
+		{"application/json; charset=utf-8", `{"name":"John"}`},
+		{"application/xml; charset=utf-8", "<person><name>John</name></person>"},
+		{"Application/XML", "<person><name>John</name></person>"},
+		{"application/x-yaml; charset=utf-8", "name: John"},
+		{"text/yaml; charset=utf-8", "name: John"},
+		{"text/yaml", "name: John"},
+		{"application/x-www-form-urlencoded;charset=UTF-8", "name=John"},
+		{"multipart/form-data; boundary=limit", "--limit\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nJohn\r\n--limit--\r\n"},
+	} {
+		t.Run(tt.contentType, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tt.body))
+			r.Header.Set("Content-Type", tt.contentType)
+
+			body, err := NewNetHTTPContext[person, any](BaseRoute{}, httptest.NewRecorder(), r, readOptions{DisallowUnknownFields: true}).Body()
+			require.NoError(t, err)
+			require.Equal(t, person{Name: "John"}, body)
+		})
+	}
+
+	t.Run("text/plain;charset=UTF-8", func(t *testing.T) {
+		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("Hello World"))
+		r.Header.Set("Content-Type", "text/plain;charset=UTF-8")
+
+		body, err := NewNetHTTPContext[string, any](BaseRoute{}, httptest.NewRecorder(), r, readOptions{}).Body()
+		require.NoError(t, err)
+		require.Equal(t, "Hello World", body)
+	})
+
+	t.Run("application/octet-stream; type=image", func(t *testing.T) {
+		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("image"))
+		r.Header.Set("Content-Type", "application/octet-stream; type=image")
+
+		body, err := NewNetHTTPContext[[]byte, any](BaseRoute{}, httptest.NewRecorder(), r, readOptions{}).Body()
+		require.NoError(t, err)
+		require.Equal(t, []byte("image"), body)
+	})
+}
+
 func FuzzContext_Body(f *testing.F) {
 	f.Add("Hello Fuzz")
 
