@@ -99,17 +99,14 @@ func itemsOf(t reflect.Type, schema *openapi3.Schema) (reflect.Type, *openapi3.S
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	var items *openapi3.SchemaRef
-	switch t.Kind() {
-	case reflect.Slice:
-		items = schema.Items
-	case reflect.Map:
-		items = schema.AdditionalProperties.Schema
-	}
-	if items == nil {
+	switch {
+	case t.Kind() == reflect.Slice && schema.Items != nil:
+		return t.Elem(), schema.Items.Value
+	case t.Kind() == reflect.Map && schema.AdditionalProperties.Schema != nil:
+		return t.Elem(), schema.AdditionalProperties.Schema.Value
+	default:
 		return nil, nil
 	}
-	return t.Elem(), items.Value
 }
 
 // splitDive separates the rules of a slice or map from the rules of its items.
@@ -145,42 +142,36 @@ func applyValidateRule(rule string, schema *openapi3.Schema) {
 func applyMin(param string, schema *openapi3.Schema) {
 	limit, err := parseLimit(param, schema)
 	if err != nil {
-		slog.Warn("Min might be incorrect (should be integer)", "error", err)
+		slog.Warn("min might be incorrect", "param", param, "error", err)
 		return
 	}
-	if isNumber(schema) {
-		schema.Min = &limit
-		return
-	}
-	length := uint64(limit)
 	switch {
+	case isNumber(schema):
+		schema.Min = &limit
 	case isText(schema):
-		schema.MinLength = length
+		schema.MinLength = uint64(limit)
 	case schema.Type.Is(openapi3.TypeArray):
-		schema.MinItems = length
+		schema.MinItems = uint64(limit)
 	case schema.AdditionalProperties.Schema != nil:
-		schema.MinProps = length
+		schema.MinProps = uint64(limit)
 	}
 }
 
 func applyMax(param string, schema *openapi3.Schema) {
 	limit, err := parseLimit(param, schema)
 	if err != nil {
-		slog.Warn("Max might be incorrect (should be integer)", "error", err)
+		slog.Warn("max might be incorrect", "param", param, "error", err)
 		return
 	}
-	if isNumber(schema) {
-		schema.Max = &limit
-		return
-	}
-	length := uint64(limit)
 	switch {
+	case isNumber(schema):
+		schema.Max = &limit
 	case isText(schema):
-		schema.MaxLength = &length
+		schema.MaxLength = new(uint64(limit))
 	case schema.Type.Is(openapi3.TypeArray):
-		schema.MaxItems = &length
+		schema.MaxItems = new(uint64(limit))
 	case schema.AdditionalProperties.Schema != nil:
-		schema.MaxProps = &length
+		schema.MaxProps = new(uint64(limit))
 	}
 }
 
