@@ -563,8 +563,6 @@ func (openAPI *OpenAPI) resolveSchemaRefs() {
 	}
 }
 
-// resolveRefsInSchema resolves the refs below a schema. Resolved schemas of
-// recursive types form a cycle, so each schema is visited only once.
 func resolveRefsInSchema(schema *openapi3.Schema, schemas openapi3.Schemas, prefix string, visited map[*openapi3.Schema]bool) {
 	if visited[schema] {
 		return
