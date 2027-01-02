@@ -55,6 +55,10 @@ func (petService *InMemoryPetsService) CreatePets(c models.PetsCreate) (models.P
 		ID:   fmt.Sprintf("pet-%d", *petService.Incr),
 		Name: c.Name,
 		Age:  c.Age,
+
+		Weight:    c.Weight,
+		Nicknames: c.Nicknames,
+		Toys:      c.Toys,
 	}
 	petService.Pets = append(petService.Pets, newPet)
 	slog.Info("Created pet", "id", newPet.ID)

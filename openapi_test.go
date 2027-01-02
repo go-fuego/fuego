@@ -341,8 +341,8 @@ func Test_tagFromType(t *testing.T) {
 
 		SchemaTagFromType(s.OpenAPI, InvalidExample{})
 		handler.AssertMessage("Example might be incorrect (should be integer)")
-		handler.AssertMessage("Max might be incorrect (should be integer)")
-		handler.AssertMessage("Min might be incorrect (should be integer)")
+		handler.AssertMessage("max might be incorrect")
+		handler.AssertMessage("min might be incorrect")
 	})
 }
 

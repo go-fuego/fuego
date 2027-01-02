@@ -23,6 +23,18 @@ type User struct {
 }
 ```
 
+The OpenAPI specification documents the rules `required`, `min`, `max`, `gte`, `lte`
+and `oneof`. For a slice or a map, `min` and `max` limit the number of items.
+The rules after `dive` are for each item. With `omitempty`, a minimum that the zero
+value would fail is left out, because the server accepts the zero value.
+
+```go
+type Article struct {
+	// 1 to 5 tags, each with 2 to 20 characters
+	Tags []string `json:"tags" validate:"min=1,max=5,dive,min=2,max=20"`
+}
+```
+
 ## Custom validation
 
 You can also use Fuego's [Transformation](./transformation.md) methods to validate the data.

@@ -25,6 +25,10 @@ type Pets struct {
 	References References `json:"references"`
 	BirthDate  time.Time  `json:"birth_date"`
 	FavTreats  []Treat    `json:"treats,omitempty" validate:"dive"`
+
+	Weight    float64        `json:"weight,omitempty" example:"4.5" description:"Weight of the pet, in kilograms"`
+	Nicknames []string       `json:"nicknames,omitempty" description:"Other names the pet listens to"`
+	Toys      map[string]int `json:"toys,omitempty" description:"Number of toys of each kind"`
 }
 
 type Traits struct {
@@ -37,6 +41,10 @@ type PetsCreate struct {
 	Age        int        `json:"age" validate:"min=0,max=100" example:"2" description:"Age of the pet, in years"`
 	IsAdopted  bool       `json:"is_adopted" description:"Is the pet adopted"`
 	References References `json:"references"`
+
+	Weight    float64        `json:"weight,omitempty" validate:"omitempty,gte=0.1,lte=150" example:"4.5" description:"Weight of the pet, in kilograms"`
+	Nicknames []string       `json:"nicknames,omitempty" validate:"omitempty,min=1,max=5,dive,min=2,max=20" description:"Other names the pet listens to"`
+	Toys      map[string]int `json:"toys,omitempty" validate:"max=10,dive,keys,max=20,endkeys,min=1" description:"Number of toys of each kind"`
 }
 
 type PetsUpdate struct {

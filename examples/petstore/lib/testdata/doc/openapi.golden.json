@@ -191,12 +191,34 @@
 						"example": "Napoleon",
 						"type": "string"
 					},
+					"nicknames": {
+						"description": "Other names the pet listens to",
+						"items": {
+							"description": "Other names the pet listens to",
+							"type": "string"
+						},
+						"type": [
+							"array",
+							"null"
+						]
+					},
 					"references": {
 						"$ref": "#/components/schemas/References"
 					},
 					"size": {
 						"example": "Small",
 						"type": "string"
+					},
+					"toys": {
+						"additionalProperties": {
+							"description": "Number of toys of each kind",
+							"type": "integer"
+						},
+						"description": "Number of toys of each kind",
+						"type": [
+							"object",
+							"null"
+						]
 					},
 					"treats": {
 						"items": {
@@ -206,6 +228,12 @@
 							"array",
 							"null"
 						]
+					},
+					"weight": {
+						"description": "Weight of the pet, in kilograms",
+						"example": 4.5,
+						"format": "double",
+						"type": "number"
 					}
 				},
 				"required": [
@@ -240,8 +268,43 @@
 						"minLength": 1,
 						"type": "string"
 					},
+					"nicknames": {
+						"description": "Other names the pet listens to",
+						"items": {
+							"description": "Other names the pet listens to",
+							"maxLength": 20,
+							"minLength": 2,
+							"type": "string"
+						},
+						"maxItems": 5,
+						"minItems": 1,
+						"type": [
+							"array",
+							"null"
+						]
+					},
 					"references": {
 						"$ref": "#/components/schemas/References"
+					},
+					"toys": {
+						"additionalProperties": {
+							"description": "Number of toys of each kind",
+							"minimum": 1,
+							"type": "integer"
+						},
+						"description": "Number of toys of each kind",
+						"maxProperties": 10,
+						"type": [
+							"object",
+							"null"
+						]
+					},
+					"weight": {
+						"description": "Weight of the pet, in kilograms",
+						"example": 4.5,
+						"format": "double",
+						"maximum": 150,
+						"type": "number"
 					}
 				},
 				"required": [
