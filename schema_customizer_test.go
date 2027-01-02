@@ -3,6 +3,7 @@ package fuego
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -316,6 +317,83 @@ func TestParseValidateLimits(t *testing.T) {
 		require.NoError(t, err)
 		assert.JSONEq(t, `{"type":"object","required":["name"],"properties":{"name":{"type":"string"}}}`, string(actual))
 	})
+}
+
+func TestParseValidateAcceptsWhatTheValidatorAccepts(t *testing.T) {
+	type Body struct {
+		Text         string         `json:"text,omitempty" validate:"omitempty,min=2,max=3"`
+		Integer      int            `json:"integer,omitempty" validate:"omitempty,gte=5,lte=9"`
+		Number       float64        `json:"number,omitempty" validate:"omitempty,min=0.5"`
+		Negative     int            `json:"negative,omitempty" validate:"omitempty,min=-9,max=-5"`
+		Pointer      *int           `json:"pointer,omitempty" validate:"omitempty,min=5"`
+		MinFirst     string         `json:"minFirst,omitempty" validate:"min=2,omitempty"`
+		Items        []string       `json:"items,omitempty" validate:"max=2,dive,omitempty,min=2"`
+		ItemPointers []*int         `json:"itemPointers,omitempty" validate:"max=2,dive,omitempty,min=5"`
+		List         []string       `json:"list,omitempty" validate:"min=1"`
+		ListGte      []string       `json:"listGte,omitempty" validate:"gte=2,dive,omitempty,min=2"`
+		ListZero     []string       `json:"listZero,omitempty" validate:"min=0,max=2"`
+		ListOmit     []string       `json:"listOmit,omitempty" validate:"omitempty,min=1"`
+		ListOmitNil  []string       `json:"listOmitNil,omitempty" validate:"omitnil,min=1"`
+		ListDive     []string       `json:"listDive,omitempty" validate:"dive,min=1"`
+		Map          map[string]int `json:"map,omitempty" validate:"min=1"`
+	}
+
+	s := NewServer()
+	Post(s, "/", func(c ContextWithBody[Body]) (string, error) {
+		_, err := c.Body()
+		return "", err
+	})
+	properties := s.OpenAPI.Description().Components.Schemas["Body"].Value.Properties
+
+	for _, tc := range []struct {
+		name     string
+		schema   string
+		accepted []string
+		rejected []string
+	}{
+		{"text", `{"type":"string","maxLength":3}`, []string{`""`, `"ab"`}, []string{`"abcd"`}},
+		{"integer", `{"type":"integer","maximum":9}`, []string{`0`, `5`}, []string{`10`}},
+		{"number", `{"type":"number","format":"double"}`, []string{`0`, `0.5`}, nil},
+		{"negative", `{"type":"integer","minimum":-9}`, []string{`0`, `-5`}, []string{`-10`}},
+		{"pointer", `{"type":"integer","nullable":true,"minimum":5}`, []string{`null`, `5`}, []string{`0`}},
+		{"minFirst", `{"type":"string","minLength":2}`, []string{`"ab"`}, []string{`""`}},
+		{"items", `{"type":["array","null"],"maxItems":2,"items":{"type":"string"}}`, []string{`null`, `[""]`}, []string{`["","",""]`}},
+		{"itemPointers", `{"type":["array","null"],"maxItems":2,"items":{"type":"integer","nullable":true,"minimum":5}}`, []string{`[null]`, `[5]`}, []string{`[0]`}},
+		{"list", `{"type":"array","minItems":1,"items":{"type":"string"}}`, []string{`[""]`}, []string{`null`, `[]`}},
+		{"listGte", `{"type":"array","minItems":2,"items":{"type":"string"}}`, []string{`["",""]`}, []string{`null`, `[""]`}},
+		{"listZero", `{"type":["array","null"],"maxItems":2,"items":{"type":"string"}}`, []string{`null`, `[]`}, []string{`["","",""]`}},
+		{"listOmit", `{"type":["array","null"],"minItems":1,"items":{"type":"string"}}`, []string{`null`, `[""]`}, []string{`[]`}},
+		{"listOmitNil", `{"type":["array","null"],"minItems":1,"items":{"type":"string"}}`, []string{`null`, `[""]`}, []string{`[]`}},
+		{"listDive", `{"type":["array","null"],"items":{"type":"string","minLength":1}}`, []string{`null`, `[]`}, []string{`[""]`}},
+		{"map", `{"type":"object","minProperties":1,"additionalProperties":{"type":"integer"}}`, []string{`{"a":0}`}, []string{`null`, `{}`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			schema := properties[tc.name].Value
+			actual, err := json.Marshal(schema)
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.schema, string(actual))
+
+			field, ok := reflect.TypeFor[Body]().FieldByNameFunc(func(name string) bool { return strings.EqualFold(name, tc.name) })
+			require.True(t, ok)
+			check := func(value string) (validatorErr, schemaErr error) {
+				body := reflect.New(field.Type)
+				require.NoError(t, json.Unmarshal([]byte(value), body.Interface()))
+				var data any
+				require.NoError(t, json.Unmarshal([]byte(value), &data))
+				return v.Var(body.Elem().Interface(), field.Tag.Get("validate")), schema.VisitJSON(data)
+			}
+			for _, value := range tc.accepted {
+				validatorErr, schemaErr := check(value)
+				require.NoError(t, validatorErr, value)
+				require.NoError(t, schemaErr, value)
+			}
+			for _, value := range tc.rejected {
+				validatorErr, schemaErr := check(value)
+				require.Error(t, validatorErr, value)
+				require.Error(t, schemaErr, value)
+			}
+		})
+	}
 }
 
 func TestParseValidateKeepsCustomizedItems(t *testing.T) {

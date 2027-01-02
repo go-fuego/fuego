@@ -40,9 +40,8 @@ func parseValidate(t reflect.Type, tag reflect.StructTag, schema *openapi3.Schem
 // applyValidateRules adds the rules for a value of type t to its schema.
 func applyValidateRules(t reflect.Type, rules []string, schema *openapi3.Schema) {
 	ownRules, itemRules := splitDive(rules)
-	for _, rule := range ownRules {
-		applyValidateRule(rule, schema)
-	}
+	// The generator passes the type a pointer points to and marks the schema as nullable.
+	applyOwnRules(ownRules, schema.Nullable, schema)
 	// The generator visits the items first and passes them the same tag,
 	// so they have the rules of the slice or map instead of their own.
 	if elem, items := itemsOf(t, schema); items != nil {
@@ -88,10 +87,62 @@ func schemaWithRules(t reflect.Type, rules []string) *openapi3.Schema {
 	if ref, err := openapi3gen.NewSchemaRefForValue(reflect.New(t).Interface(), nil); err == nil && ref.Value != nil {
 		schema = ref.Value
 	}
+	applyOwnRules(rules, t.Kind() == reflect.Pointer, schema)
+	return schema
+}
+
+// applyOwnRules adds the rules of a value, without the rules of its items.
+// After omitempty the validator accepts the zero value, except behind a pointer,
+// so a limit that the zero value would fail is left out.
+func applyOwnRules(rules []string, isPointer bool, schema *openapi3.Schema) {
+	acceptsZero := false
 	for _, rule := range rules {
+		if rule == "omitempty" || rule == "omitzero" {
+			acceptsZero = !isPointer
+		}
+		if acceptsZero && zeroFailsLimit(rule, schema) {
+			continue
+		}
 		applyValidateRule(rule, schema)
 	}
-	return schema
+}
+
+// zeroFailsLimit reports whether 0 or "" is outside the limit of the rule.
+func zeroFailsLimit(rule string, schema *openapi3.Schema) bool {
+	if !isNumber(schema) && !isText(schema) {
+		return false
+	}
+	name, param, _ := strings.Cut(rule, "=")
+	limit, err := parseLimit(param, schema)
+	if err != nil {
+		return false
+	}
+	switch name {
+	case "min", "gte":
+		return limit > 0
+	case "max", "lte":
+		return limit < 0
+	default:
+		return false
+	}
+}
+
+// rejectsNil reports whether the limits of a slice or map reject nil,
+// which has no items.
+func rejectsNil(validateTag string) bool {
+	rules, _ := splitDive(strings.Split(validateTag, ","))
+	for _, rule := range rules {
+		name, param, _ := strings.Cut(rule, "=")
+		switch name {
+		case "omitempty", "omitnil", "omitzero":
+			return false
+		case "min", "gte":
+			if limit, err := strconv.ParseUint(param, 10, 32); err == nil && limit > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // itemsOf returns the type and the schema of the items of a slice or map.
@@ -236,7 +287,8 @@ func applyOneof(param string, schema *openapi3.Schema) {
 // and determines which fields should be marked as required and nullable.
 // It checks for fields that:
 // - Don't have the `omitempty` or `omitzero` JSON tag option marking it as optional
-// - Are slices, maps, or pointers setting nullable to true
+// - Are slices, maps, or pointers setting nullable to true,
+// unless a rule such as `min=1` rejects a nil slice or map
 // - Have the `required` validation tag setting nullable to true and required
 func determineFieldConstraints(t reflect.Type, schema *openapi3.Schema) {
 	if t.Kind() != reflect.Struct {
@@ -284,7 +336,7 @@ func determineFieldConstraints(t reflect.Type, schema *openapi3.Schema) {
 			// no property for field. Common in xml parsing
 			continue
 		}
-		if isReferenceType(f.Type.Kind()) && !hasRequired {
+		if isReferenceType(f.Type.Kind()) && !hasRequired && !rejectsNil(f.Tag.Get("validate")) {
 			if !prop.Value.Type.Includes("null") {
 				types := openapi3.Types(append(prop.Value.Type.Slice(), "null"))
 				prop.Value.Type = &types

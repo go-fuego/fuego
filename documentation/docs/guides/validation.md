@@ -25,7 +25,8 @@ type User struct {
 
 The OpenAPI specification documents the rules `required`, `min`, `max`, `gte`, `lte`
 and `oneof`. For a slice or a map, `min` and `max` limit the number of items.
-The rules after `dive` are for each item.
+The rules after `dive` are for each item. With `omitempty`, a minimum that the zero
+value would fail is left out, because the server accepts the zero value.
 
 ```go
 type Article struct {
