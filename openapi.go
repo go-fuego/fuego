@@ -534,12 +534,13 @@ type OpenAPIDescriptioner interface {
 func (openAPI *OpenAPI) resolveSchemaRefs() {
 	schemas := openAPI.Description().Components.Schemas
 	prefix := "#/components/schemas/"
+	visited := map[*openapi3.Schema]bool{}
 
 	for _, schemaRef := range schemas {
 		if schemaRef == nil || schemaRef.Value == nil {
 			continue
 		}
-		resolveRefsInSchema(schemaRef.Value, schemas, prefix)
+		resolveRefsInSchema(schemaRef.Value, schemas, prefix, visited)
 	}
 
 	// Also resolve refs in path operation schemas (request/response bodies)
@@ -550,7 +551,7 @@ func (openAPI *OpenAPI) resolveSchemaRefs() {
 				if op.RequestBody != nil && op.RequestBody.Value != nil {
 					for _, t := range op.RequestBody.Value.Content {
 						if t.Schema != nil {
-							resolveRef(t.Schema, schemas, prefix)
+							resolveRef(t.Schema, schemas, prefix, visited)
 						}
 					}
 				}
@@ -562,7 +563,7 @@ func (openAPI *OpenAPI) resolveSchemaRefs() {
 					}
 					for _, t := range resp.Value.Content {
 						if t.Schema != nil {
-							resolveRef(t.Schema, schemas, prefix)
+							resolveRef(t.Schema, schemas, prefix, visited)
 						}
 					}
 				}
@@ -571,20 +572,25 @@ func (openAPI *OpenAPI) resolveSchemaRefs() {
 	}
 }
 
-func resolveRefsInSchema(schema *openapi3.Schema, schemas openapi3.Schemas, prefix string) {
+func resolveRefsInSchema(schema *openapi3.Schema, schemas openapi3.Schemas, prefix string, visited map[*openapi3.Schema]bool) {
+	if visited[schema] {
+		return
+	}
+	visited[schema] = true
+
 	for _, propRef := range schema.Properties {
-		resolveRef(propRef, schemas, prefix)
+		resolveRef(propRef, schemas, prefix, visited)
 	}
 
 	if schema.Items != nil {
-		resolveRef(schema.Items, schemas, prefix)
+		resolveRef(schema.Items, schemas, prefix, visited)
 	}
 	if schema.AdditionalProperties.Schema != nil {
-		resolveRef(schema.AdditionalProperties.Schema, schemas, prefix)
+		resolveRef(schema.AdditionalProperties.Schema, schemas, prefix, visited)
 	}
 }
 
-func resolveRef(ref *openapi3.SchemaRef, schemas openapi3.Schemas, prefix string) {
+func resolveRef(ref *openapi3.SchemaRef, schemas openapi3.Schemas, prefix string, visited map[*openapi3.Schema]bool) {
 	if ref == nil {
 		return
 	}
@@ -604,7 +610,7 @@ func resolveRef(ref *openapi3.SchemaRef, schemas openapi3.Schemas, prefix string
 		}
 	}
 	if ref.Value != nil {
-		resolveRefsInSchema(ref.Value, schemas, prefix)
+		resolveRefsInSchema(ref.Value, schemas, prefix, visited)
 	}
 }
 
